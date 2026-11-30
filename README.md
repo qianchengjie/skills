@@ -32,6 +32,7 @@
 | [`execute-task`](docs/execute-task.md) | 组织一个明确任务的实现、审查和返修。 |
 | [`task-review`](docs/task-review.md) | 检查任务实现的需求正确性、设计及测试质量。 |
 | [`rules-review`](docs/rules-review.md) | 逐条判断项目有效规则是否适用，并检查代码是否遵守。 |
+| [`defect-triage`](docs/defect-triage.md) | 判断可疑现象是否构成缺陷，归纳相关证据、影响与处理建议。 |
 | [`knowledge-steward`](docs/knowledge-steward.md) | 维护项目长期知识与引用关系，并在需要时整理知识文档的提交候选。 |
 | [`architecture-steward`](docs/architecture-steward.md) | 记录、确认和维护项目架构决定。 |
 | [`rule-steward`](docs/rule-steward.md) | 建立和维护项目规则，提供规则查询。 |
