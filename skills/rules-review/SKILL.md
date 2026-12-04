@@ -48,7 +48,7 @@ Caller 提供可定位的 code scope 及其被审状态。文件、符号、模�
 
 每个 finding 包含：
 
-1. 唯一 Rule 引用；
+1. 唯一 Rule 引用及来自同一 Rule source 的级别（`MUST` 或 `SHOULD`）；
 2. 被违反的具体规则语义；
 3. Scope 内代码位置或缺失义务承载点；
 4. 必要证据：Rule 适用事实、相关代码与上下文事实，以及两者为何矛盾。
@@ -59,7 +59,7 @@ Scope 内任何已确认 violation 都作为 finding 返回。
 
 每项 `cannot_verify` 只写：
 
-1. 未决环节及对象：`scope`、`discovery`、`<RULE-ID> applicability` 或 `<RULE-ID> compliance`；
+1. 未决环节及对象：`scope`、`discovery`、`<RULE-ID> applicability` 或 `<RULE-ID> compliance`（Rule 级项附来自同一 Rule source 的级别：`MUST` 或 `SHOULD`）；
 2. 缺失或冲突的决定性事实，以及它阻止的结论。
 
 `cannot_verify` 保留尚未确定的判断；它不表示不适用、通过或违反。
