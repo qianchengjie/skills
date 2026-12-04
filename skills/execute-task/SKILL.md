@@ -49,7 +49,7 @@ Controller 向 Task Reviewer 交接时，一并提供与被审状态对应的已
 3. 仅当 Implementer 提出异议，或 Reviewer 再次提出此前裁决确定不修改或非阻塞的项时，Controller 派发不继承既有会话上下文的 Arbitrator subagent，仅提供原始任务及其已确认依据、所属 Reviewer 的被审范围与版本、争议 findings 及双方依据（或此前结论及原 Reviewer 对该结论的异议），以及直接相关的代码与适用的项目 Rules；Arbitrator 仅在必要时扩展读取上下文。
 4. Arbitrator 向 Controller 逐项返回争议 finding 涉及的成立性、适用性、Task Reviewer finding 本轮是否阻塞或 Rules Reviewer finding 同源级别及依据，并沿用未争议结论；同一 finding 再次提出且结论不变时，还回应原 Reviewer 对此前结论的异议。成立且适用的 `MUST` 违规保持阻塞；裁决为非阻塞或确认为 `SHOULD` 的项不进入返修，保留 finding 与裁决依据随最终结果交回 Caller。
 5. 对 Implementer 报告需 Caller 决定、Arbitrator 返回无法判断，或仍待返修但缺少原任务及其已确认依据或适用项目 Rules 中的正向适用性依据、返修需要 Caller 补充任务或合同决定的 findings，Controller 保留本轮其他结论，将未决 findings、原因或可行选项及影响与当前结果返回 Caller；Caller 补充后从暂停的判断环节接回相应角色继续本轮，保留未受影响的既有结论。
-6. 对经研判或裁决确认成立、有正向适用性依据且本轮阻塞的 findings，返修不需 Caller 补充任务或合同决定且未被 Caller 决定本轮不修改时，Controller 记录当前 HEAD 为 FIX_BASE，并将 findings 及依据交给原 Implementer 完成返修；发生返修时，Implementer 完成返修，将处理结果返回 Controller。
+6. 对经研判或裁决确认成立、有正向适用性依据且本轮阻塞的 findings，返修不需 Caller 补充任务或合同决定且未被 Caller 决定本轮不修改时，Controller 记录当前 HEAD 为 FIX_BASE，并将 findings 及依据交给原 Implementer 完成返修；发生返修时，Implementer 完成返修，将处理结果返回 Controller。若 Caller 对 Task Reviewer 的阻塞 finding 决定本轮不修改且未改变原任务目标、范围或验收，该项按 Caller 决定关闭并在交付时说明，后续复查无新实质依据时不再重开；若 Caller 对成立且适用的 `MUST` 违规决定本轮不修改，不解除其阻塞状态，按任务无法继续返回已完成部分与未解决的 `MUST` 违规，不得标记为任务完成。
 7. Controller 可并行发起本轮复查：本轮发生修改时，将 FIX_BASE..HEAD 交给参与复查的 Reviewer；将各 finding 的研判依据、裁决结论或 Caller 决定（如有）及处理结果交给所属 Reviewer。收齐本轮复查结果后，按主流程的结果处理规则继续推进。
 8. 主流程中的 Full Review 不计数。通过返回 Caller 检查后，Controller 继续推进本轮返修或向 Reviewer 反馈与复查时，计为启动 1 次自动处理轮次，本轮所有 findings 合计 1 次；因返回 Caller 暂停时不计数。最多启动 3 次自动处理轮次；第 3 次结束后仍有阻塞 findings 时，Controller 将未收敛的问题和当前结果返回 Caller。
 
@@ -61,11 +61,11 @@ Controller 向 Task Reviewer 交接时，一并提供与被审状态对应的已
 - 发生变化的文件；
 - 执行过的验证及其结果；
 - 各 Reviewer 的审查结果；
-- 经裁决或 Caller 决定本轮不修改的 findings，以及未触发返修的非阻塞 findings、`SHOULD` 违规与非阻塞风险（如有）：合并同一问题，说明问题概要、对应被审版本、结论或未修理由及依据；
+- 经裁决确定不修改的 findings、经 Caller 决定本轮不修改的 Task findings，以及未触发返修的非阻塞 findings、`SHOULD` 违规与非阻塞风险（如有）：合并同一问题，说明问题概要、对应被审版本、结论或未修理由及依据；
 - 仍需关注的风险。
 
 任务无法继续时，Controller 返回已经完成的部分、无法继续的原因，以及下一步需要 Caller 决定或补充的内容。
 
 任务完成或明确无法继续时，Controller 返回 Caller 后，`execute-task` 结束。
 
-问题研判、裁决与返修循环返回 Caller 时，本次 `execute-task` 仅停止自动推进，等待 Caller 决定。Caller 补充决定未改变原任务的目标、范围或验收时，继续本次 `execute-task`，复用原 Controller、Implementer 和各 Reviewer，自动处理轮次从 0 重新计数；发生变化时结束当前执行，由 Caller 重新发起任务。
+问题研判、裁决与返修循环因未决事项返回 Caller 时，本次 `execute-task` 仅停止自动推进，等待 Caller 决定。Caller 补充决定未改变原任务的目标、范围或验收时，继续本次 `execute-task`，复用原 Controller、Implementer 和各 Reviewer，自动处理轮次从 0 重新计数；发生变化时结束当前执行，由 Caller 重新发起任务。
