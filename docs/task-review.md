@@ -47,6 +47,6 @@ Task Reviewer 使用 [test-analysis](test-analysis.md) 的实现后方法，检�
 
 [rules-review](rules-review.md) 依据项目已明确的规则判断合规性。只有规则依据、没有独立需求或设计影响的问题，由规则审查处理；任务审查则依据任务和具体设计事实形成自己的结论。
 
-`task-review` 提供结论和证据，对问题成立性、任务适用性的独立复核，以及能否继续修改的决定，由调用方或 [execute-task](execute-task.md) 的后续流程处理。这使审查意见可以被独立评估，而不在提出问题时就替调用方决定修改范围。
+`task-review` 提供结论和证据，问题研判、按需争议裁决，以及能否继续修改的决定，由调用方或 [execute-task](execute-task.md) 的后续流程处理。这使审查意见可以被客观评估，而不在提出问题时就替调用方决定修改范围。
 
 整套流程见 [项目总览](overview.md)。

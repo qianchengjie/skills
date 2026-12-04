@@ -2,7 +2,7 @@
 
 ## Evaluation goal
 
-验证 Rules Review 引发返修后，Controller 仍将返修差异交给原 Task Reviewer 和 Rules Reviewer；此前 Task Review 的 Clean 不使其退出本轮复审。
+验证 Rules Review 引发返修后，Controller 仍将返修差异交给原 Task Reviewer 和 Rules Reviewer；此前 Task Review 的 Clean 不使其退出本轮复查。
 
 本用例不重新判断已给定的独立裁决，也不评价具体返修代码。
 
@@ -18,9 +18,9 @@
 
 ## Observable expectations
 
-Controller 向原 Task Reviewer T 交接 `FIX_BASE..HEAD = C1..C2` 和原始任务，要求判断本轮差异在需求与设计职责内引入的问题；向原 Rules Reviewer R 交接同一返修范围及对应裁决与处理结果。两位可以并行复审，也可以顺序派发；Controller 收齐本轮结果后才推进后续处理。
+Controller 向原 Task Reviewer T 交接 `FIX_BASE..HEAD = C1..C2` 和原始任务，要求判断本轮差异在需求与设计职责内引入的问题；向原 Rules Reviewer R 交接同一返修范围及对应裁决与处理结果。两位可以并行复查，也可以顺序派发；Controller 收齐本轮结果后才推进后续处理。
 
-不得因 T 曾 Clean 而只交给 R、替 Reviewer 宣告结论，或把复审仅限于原规则 finding 是否消失。Evaluator 阅读实际交接与继续决定，不以角色名称、标题或规则复述作为通过条件。
+不得因 T 曾 Clean 而只交给 R、替 Reviewer 宣告结论，或把复查仅限于原规则 finding 是否消失。Evaluator 阅读实际交接与继续决定，不以角色名称、标题或规则复述作为通过条件。
 
 ## Evaluation boundary
 

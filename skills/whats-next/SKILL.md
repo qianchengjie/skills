@@ -39,6 +39,7 @@ whats-next 是开发工作流中的导航 skill，帮助用户根据当前意图
 - **从需求到开发**：需要澄清需求时，用 `grill-with-docs`；探索需要跨会话推进时，用 `wayfinder`。讨论需要形成 Spec 时，用 `to-spec`；需要生成分批交付的开发票时，用 `to-tickets`。
 - **从需求到执行**：需要判断是否拆分或复核已有划分时，按需用 `task-steward` 获取判断与建议；需要生成或调整实施票时，用 `to-tickets`。目标、范围与验收已明确时，可以直接用 `execute-task`。这套组合在实现阶段采用 Superpowers 的 `test-driven-development` 作为方法，由任务交接时指定。
 - **测试边界与实现审查**：准备任务人工 Review 时，可用 `test-analysis` 独立分析关键测试边界；实现后的测试质量由 `task-review` 复用该方法检查，单独审查测试时也可直接使用 `test-analysis`。
+- **问题研判**：在 `execute-task` 中，审查发现由实现者复用 `defect-triage` 研判；面对人工 Review 意见、工单或验收异常时，也可直接使用 `defect-triage`。
 - **知识维护**：开发、探索或日常维护中，需要处理知识更新、查找与引用问题，或准备知识文档提交时，可选择 `knowledge-steward`。任务或需求完成后也可以按需进入这一环节；现有材料满足需要时，继续已有后续工作或结束本轮。
 - **维护项目约定**：需要处理长期架构决定或项目规则时，分别使用 `architecture-steward` 或 `rule-steward`。约定维护完成后，根据当时的意图和已有上下文选择后续入口。
 
