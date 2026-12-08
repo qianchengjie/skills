@@ -121,6 +121,8 @@ Matt 的 `domain-modeling` 可以记录架构决策记录（ADR），`to-spec` �
 
 [checkpoint](checkpoint.md) 保存尚未结束的讨论，方便跨会话继续；[tell-me-first](tell-me-first.md) 用于在动手前确认准备产生的变化；[way-out](way-out.md) 帮助在当前路线受阻时重新比较方向。它们可以在需要时加入，不要求每个任务逐一经过。
 
+需要核对 AI 实际产物（如代码、图片、文档、分析、设计或计划）中未被有效输入明确规定、却可能实质影响结果的选择时，可以按需使用 [underspec-review](underspec-review.md)，把值得参与判断的未决取舍整理成可直接作答的答卷，并保留已发现的明确偏差与无法判断的观察。
+
 当需要审视这些 skills 或 AI 规则本身时，可以使用 [bounded-agency-review](bounded-agency-review.md)，检查职责、判断空间、证据要求和机制复杂度是否合适。
 
 安装方式和完整 skill 索引见 [README](../README.md)。
