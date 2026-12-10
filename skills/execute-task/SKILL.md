@@ -26,7 +26,7 @@ disable-model-invocation: true
 
 ## 执行约束
 
-任务依据包括 Caller 已确认的目标、范围、验收及关联约束。交接时保留原始来源与 Caller 已确认的调整。
+任务依据包括 Caller 已确认的目标、范围、验收及关联约束。Controller 在每次角色交接时提供当前有效依据及其出处，让 Implementer（含缺陷研判）、Task Reviewer、Rules Reviewer 和 Arbitrator 能独立回查 Caller 的原始需求、后续确认、修改或排除的记录，以及关联 Spec、契约和适用的项目 Rules。使用接收方能访问的原文定位引用。来源无法访问时补交相关原文，影响判断的缺口仍存在时，保留受影响的判断为无法判断。
 
 Controller 接收任务时核对审查与交付要求。发现这些要求可能改变非阻塞项的默认处置且 Caller 的意图尚未明确时，向 Caller 说明默认处置，请其确认本轮如何处理。等待确认期间继续推进不受影响的工作，相关返修按 Caller 确认的授权安排。
 
@@ -53,11 +53,11 @@ Controller 向 Task Reviewer 交接时，一并提供与被审状态对应的已
 ## 问题研判、裁决与返修循环
 
 1. Reviewer 将本轮阻塞 findings 及原因返回 Controller；再次提出此前裁决确定不修改或非阻塞的项时，还说明此前结论错误在哪里或出现了什么新的实质影响。
-2. 对 Reviewer 再次提出此前裁决确定不修改或非阻塞的项，Controller 直接交 Arbitrator 裁决。其余阻塞 findings 交给原 Implementer，由其通过 `defect-triage` 对照当前已确认任务依据和适用的项目 Rules 逐条研判，返回接受返修、提出异议（含不成立、不适用、Task Reviewer finding 非阻塞或 Rules Reviewer finding 同源级别异议）或需 Caller 决定的判断及依据。需 Caller 决定项一并说明各个可行选项及影响。
-3. 仅当 Implementer 提出异议，或 Reviewer 再次提出此前裁决确定不修改或非阻塞的项时，Controller 派发不继承既有会话上下文的 Arbitrator subagent，仅提供当前已确认任务依据、所属 Reviewer 的被审范围与版本、争议 findings 及双方依据（或此前结论及原 Reviewer 对该结论的异议），以及直接相关的代码与适用的项目 Rules。Arbitrator 仅在必要时扩展读取上下文。
+2. 对 Reviewer 再次提出此前裁决确定不修改或非阻塞的项，Controller 直接交 Arbitrator 裁决。其余阻塞 findings 交给原 Implementer，由其通过 `defect-triage` 对照当前已确认任务依据和适用的项目 Rules 逐条研判，说明建议接受返修、提出异议（含不成立、不适用、Task Reviewer finding 非阻塞或 Rules Reviewer finding 同源级别异议）或需 Caller 决定的理由。研判提供可回查的义务出处、适用理由和拟返修行为的授权依据，并指出影响返修范围的证据缺口。需 Caller 决定项一并说明各个可行选项及影响。
+3. 仅当 Implementer 提出异议，或 Reviewer 再次提出此前裁决确定不修改或非阻塞的项时，Controller 派发不继承既有会话上下文的 Arbitrator subagent，仅提供当前已确认任务依据及其原文引用、所属 Reviewer 的被审范围与版本、争议 findings 及双方依据（或此前结论及原 Reviewer 对该结论的异议），以及直接相关的代码与适用的项目 Rules。Arbitrator 仅在必要时扩展读取上下文。
 4. Arbitrator 向 Controller 逐项返回争议 finding 涉及的成立性、适用性、Task Reviewer finding 本轮是否阻塞或 Rules Reviewer finding 同源级别及依据，并沿用未争议结论；同一 finding 再次提出且结论不变时，还回应原 Reviewer 对此前结论的异议。成立且适用的 `MUST` 违规保持阻塞；裁决为非阻塞或确认为 `SHOULD` 的项不进入返修，保留 finding 与裁决依据随最终结果交回 Caller。
-5. 对 Implementer 报告需 Caller 决定、Arbitrator 返回无法判断，或仍待返修但缺少当前已确认任务依据或适用项目 Rules 中的正向适用性依据、返修需要 Caller 补充任务或合同决定的 findings，Controller 保留本轮其他结论，将未决 findings、原因或可行选项及影响与当前结果返回 Caller 并暂停。
-6. 对经研判或裁决确认成立、有正向适用性依据且本轮阻塞的 findings，返修在已有授权内、无需 Caller 补充任务或合同决定且未被 Caller 决定本轮不修改时，Controller 记录本次返修起点 `HEAD` 为 `FIX_BASE`，将 findings 及依据交给原 Implementer 返修。若 Caller 对 Task Reviewer 的阻塞 finding 决定本轮不修改且未改变当前任务目标、范围或验收，该项按 Caller 决定关闭并在交付时说明，后续复查无新实质依据时不再重开。若 Caller 对成立且适用的 `MUST` 违规决定本轮不修改，按任务无法继续结束，返回已完成部分与未解决的违规，验收仍被阻塞。
+5. 修复已确认问题所需的返修范围或授权尚不明确时，Controller 先核对可取得的材料，必要时交原 Implementer 补证。对 Arbitrator 返回无法判断、仍待返修但缺少当前已确认任务依据或适用项目 Rules 中的正向适用性依据、经查证仍无法界定所需返修范围或授权，或确需 Caller 补充任务或合同决定的 findings，Controller 保留本轮其他结论，将未决 findings、具体证据缺口或可行选项及影响与当前结果返回 Caller 并暂停。
+6. 对经研判或裁决确认成立、有正向适用性依据且本轮阻塞的 findings，Controller 核对具体义务为何适用于该场景，以及拟返修涉及的业务行为、接口副作用与数据保留范围是否各有授权。可以在已有授权内完整修复时，将缺少依据的额外行为取舍保留为未决。对按 Caller 当前决定本轮仍获准的返修，记录本次返修起点 `HEAD` 为 `FIX_BASE`，将 findings、获准返修范围及验收要求交给原 Implementer。每项行为及验收要求都对应已确认的义务及其原始出处，内部实现由 Implementer 决定。若 Caller 对 Task Reviewer 的阻塞 finding 决定本轮不修改且未改变当前任务目标、范围或验收，该项按 Caller 决定关闭并在交付时说明，后续复查无新实质依据时不再重开。若 Caller 对成立且适用的 `MUST` 违规决定本轮不修改，按任务无法继续结束，返回已完成部分与未解决的违规，验收仍被阻塞。
 7. 将各 finding 的研判依据、裁决结论或 Caller 决定（如有）及处理结果交给所属 Reviewer。有新提交、任务依据或判断前提变化，或有首审尚未完成时，按「首次审查与复查」交接。收齐本轮结果后按主流程第 5 步处理。
 8. 本循环从第 1 轮起累计，每批 findings 实际启动返修或向 Reviewer 反馈与复查时计 1 轮。首次 Full Review、等待验收期间 Caller 主动触发的返修及随后的首次复查（含仅更新依据触发的首次复核）均不计轮次。验收复查新发现阻塞 findings 进入本循环后才开始计数。循环因未决事项暂停并由 Caller 有效恢复时，从 0 重置一次，继续启动返修或复查计第 1 轮。追问、只读核查或仅研判后返回 Caller 不计数。最多启动 3 轮，第 3 轮结束后仍有阻塞 findings 时，将未收敛的问题和当前结果返回 Caller 并暂停。
 
