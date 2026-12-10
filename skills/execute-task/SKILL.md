@@ -28,6 +28,8 @@ disable-model-invocation: true
 
 任务依据包括 Caller 已确认的目标、范围、验收及关联约束。交接时保留原始来源与 Caller 已确认的调整。
 
+Controller 接收任务时核对审查与交付要求。发现这些要求可能改变非阻塞项的默认处置且 Caller 的意图尚未明确时，向 Caller 说明默认处置，请其确认本轮如何处理。等待确认期间继续推进不受影响的工作，相关返修按 Caller 确认的授权安排。
+
 Implementer 的提交仅包含本任务范围内的修改。
 
 Reviewer 的代码审查对象只包含已提交范围。Implementer 完成实现或返修并通过验证后提交本轮变更；一轮可包含多个 commits。无法继续时将原因返回 Controller。
@@ -45,7 +47,7 @@ Controller 向 Task Reviewer 交接时，一并提供与被审状态对应的已
 5. Controller 按以下优先级处理审查结果。
    - Task finding 缺失阻塞性标记或 Rules 的 Rule 级结果缺失级别时，先向原 Reviewer 核实。仍无法确认时，按阻塞 `cannot_verify` 处理。
    - Task Reviewer 的 `cannot_verify` 和 Rules Reviewer 的 `scope`、`discovery`、`MUST` 级 `cannot_verify` 均阻塞。存在这类结果时，保留全部 findings，把未决疑点和当前结果返回 Caller 并暂停。
-   - Task Reviewer 的阻塞 findings 和 Rules Reviewer 的 `MUST` findings 进入问题研判、裁决与返修循环。Task Reviewer 的非阻塞 findings 及建议、Rules Reviewer 的 `SHOULD` findings 及 `SHOULD` 级 `cannot_verify` 随交付返回 Caller。
+   - Task Reviewer 的阻塞 findings 和 Rules Reviewer 的 `MUST` findings 进入问题研判、裁决与返修循环。非阻塞项由 Caller 明确授权后返修。跨轮保留 Task Reviewer 的非阻塞 findings 及建议、Rules Reviewer 的 `SHOULD` findings 及 `SHOULD` 级 `cannot_verify`，按「交付与 Caller 验收」汇报。
    - 当前审查无阻塞 findings 和阻塞 `cannot_verify` 时进入下一项审查。两项均满足时，按「交付与 Caller 验收」交付并等待验收。
 
 ## 问题研判、裁决与返修循环
@@ -67,7 +69,7 @@ Controller 向 Task Reviewer 交接时，一并提供与被审状态对应的已
 - 发生变化的文件；
 - 执行过的验证及其结果；
 - 各 Reviewer 的审查结果；
-- 经裁决确定不修改的 findings、经 Caller 决定本轮不修改的 Task findings，以及未触发返修的非阻塞 findings、`SHOULD` 违规与非阻塞风险（如有）。合并同一问题，说明问题概要、对应被审版本、结论或未修理由及依据；
+- 经裁决确定不修改的 findings、经 Caller 决定本轮不修改的 Task findings，以及各轮尚未关闭的非阻塞审查结果与非阻塞风险（如有）。合并同一问题，说明问题概要、对应被审版本、结论或未修理由及依据。
 - 仍需关注的风险。
 
 等待期间按反馈对象判断归属。Caller 对本次交付的追问、质疑、催促、小改和要求修复非阻塞项均由原 Controller 在本次 `execute-task` 内处理。仅需答复或核查时保持只读，必要时交原 Implementer 查证，回复后继续等待验收。
