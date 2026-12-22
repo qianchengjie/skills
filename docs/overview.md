@@ -2,24 +2,26 @@
 
 一次开发会遇到不同性质的问题：需求还没想清楚、任务太大、实现有遗漏，或者已有项目约定需要调整。它们需要不同的处理方式。把这些工作分清楚，AI 才能在明确的范围内持续推进，人也能在真正需要作决定的地方介入。
 
-这套开发方式组合了 [Matt 的 skills](https://github.com/mattpocock/skills)、[Superpowers](https://github.com/obra/superpowers) 和本仓库的 skills。Matt 提供需求探索、领域建模和任务准备的方法；Superpowers 的 `test-driven-development` 指导实现；本仓库负责把任务执行、审查返修、架构与规则维护衔接起来。
+这套开发方式组合了 [Matt 的 skills](https://github.com/mattpocock/skills)、[Superpowers](https://github.com/obra/superpowers) 和本仓库的 skills。Matt 提供需求探索、领域建模和任务准备的方法。Superpowers 的 `test-driven-development` 指导实现。本仓库负责架构设计、任务执行、审查返修和规则维护。
 
 本文解释这些部分为什么存在、如何配合。每个 skill 的具体执行要求以它自己的 `SKILL.md` 为准。
 
-先按需要使用准备阶段的 skills，再逐项交付任务。
+下图展示需要拆票时的一种组合方式。各入口由调用方安排。
 
 ```mermaid
 flowchart TB
     subgraph preparation ["任务准备"]
         direction LR
         exploration["grill-me / grill-with-docs / wayfinder"] --> spec["to-spec"]
-        spec --> tickets["to-tickets"]
-        spec -->|"需判断拆分"| steward["task-steward"]
-        tickets -->|"需判断拆分"| steward
+        spec --> design["architecture-steward 需求级设计"]
+        design --> tickets["to-tickets"]
+        design -->|"需判断拆分"| steward["task-steward"]
+        tickets -->|"需复核划分"| steward
     end
 
     preparation --> splitReview{{"拆分 Review"}}
-    splitReview --> execution
+    splitReview --> taskDesign["architecture-steward 任务级设计"]
+    taskDesign --> execution
 
     subgraph execution ["execute-task"]
         direction LR
@@ -29,14 +31,16 @@ flowchart TB
 
     execution -->|"交付待验收"| resultReview{{"实现 Review"}}
     resultReview -->|"当前任务返修"| implement
-    resultReview -->|"通过，仍有后续任务"| execution
+    resultReview -->|"通过，仍有后续任务"| taskDesign
     resultReview -->|"各任务均通过"| acceptance["核对需求整体交付"]
 
     classDef human fill:#fff4df,stroke:#b7791f,color:#663c00
     class splitReview,resultReview human
 ```
 
-图中斜杠分隔的入口有各自的用途：只需要通过访谈澄清计划或设计时，可以使用 `grill-me`；在项目开发中还需要同步维护领域语言、`GLOSSARY.md` 和 ADR 时，使用 `grill-with-docs`；探索本身复杂、方向未明且一个会话无法理清时，使用 `wayfinder`。在本组合流程中，需要跨会话实现的工作按 `to-spec`、`to-tickets` 的顺序准备；目标、范围和验收已经明确且无需拆分的小任务，可以直接使用 `execute-task`。
+图中斜杠分隔的入口适用于不同的探索需要。只需要通过访谈澄清计划或设计时，可以使用 `grill-me`。在项目开发中还需要同步维护领域语言、`GLOSSARY.md` 和 ADR 时，使用 `grill-with-docs`。探索本身复杂、方向未明且一个会话无法理清时，使用 `wayfinder`。
+
+[architecture-steward](architecture-steward.md) 在拆票前推演整体设计，在单个任务编码前结合已交付的代码推演接入方案。两次设计都由 AI 调查并提出建议，有尚未确定的重要取舍时才请人决定。
 
 图中的两次 Review 由人完成：拆分结果通过后开始首个任务；每个任务的实现结果通过后，才开始依赖它的下游任务。使用 `execute-task` 时，在交接中指定 `test-driven-development` 作为实现方法；两类独立审查及必要的返修由它组织。独立的集成或组合验证作为平级 task，由调用方按前置依赖安排执行。最终整体交付核对由调用方组织，不因 task 完成而自动通过。
 
@@ -50,7 +54,7 @@ flowchart TB
 
 当探索本身很大、方向尚未明确，无法在单个会话中理清时，`wayfinder` 建立决定地图，把未决问题组织成可逐项解决的决定票据。每张票据保存相应问题的结论，地图索引这些决定。在本组合流程中，探索收敛后需要进入后续开发时，从 `to-spec` 接入需求说明与任务准备。
 
-需要跨会话实现时，先用 `to-spec` 将讨论或决定地图中的结论整理为需求说明（Spec），包含预期行为、范围以及实现和测试方面的决定；再用 `to-tickets` 生成开发任务（Ticket），明确各项交付及前置依赖。它们把讨论中的共同理解带给后续参与者。
+需要跨会话实现时，先用 `to-spec` 将讨论或决定地图中的结论整理为需求说明（Spec），包含预期行为、范围以及已有的实现和测试决定。拆票前，需求级设计从完整业务场景出发，判断哪些能力要共享、各模块如何分工、哪些任务需要承接其他任务的成果。
 
 本仓库的 [task-steward](task-steward.md) 按需判断已有需求是否需要拆分，或复核已有任务划分。它结合必要代码和已确认契约，评估实际工作、核心设计耦合、成果承接与交接成本，并检查逐项负担、真实依赖和整体需求覆盖。回复给出“无需拆分”“建议拆分”或“暂无法判断”，说明决定性依据、候选边界和未决项；用户明确要求保存时，再将判断写入指定位置。
 
@@ -58,7 +62,7 @@ flowchart TB
 
 准备这次人工 Review 时，可使用 [test-analysis](test-analysis.md) 独立分析任务的关键测试行为与边界，说明预期依据、重要影响和未决事项。确认结论沿用已有任务材料承接，并随任务交接给实现者和审查者；具体用例仍由实现者设计。这项分析由调用方安排，不依赖是否需要拆分任务。
 
-这些准备工作做到足以支持当前任务即可。一个无需拆分且已经明确目标、范围和验收的小任务，可以直接进入执行；复杂需求则可能需要多次讨论和拆分。
+单个任务编码前，任务级设计结合前置交付复核既有决定赖以成立的条件，补充当前任务的接入方案。无需拆分的需求可以一次完成两个层次的设计。目标、范围、验收和设计边界已经明确的小任务可以直接进入执行。
 
 ## 让实现方法与执行组织各负其责
 
@@ -99,7 +103,7 @@ AI 审查中，只有任务审查的阻塞问题与规则审查的 `MUST` 问题
 
 独立的集成或组合验证工作可以作为平级 task，依赖相应交付。验证型 task 也可以交付可靠回答明确技术问题的证据；结果用于调用方的后续决定，不自动授权需求或架构变更。依赖结果才能确定的执行范围保留未决，取得证据并作出必要决定后再补全。
 
-## 管理项目知识、架构决定与规则
+## 沿用设计结论，维护项目知识与规则
 
 需求、任务、研究与实验记录承载项目知识，结构决定和规则还会影响多次开发。维护时需要考虑内容是否有效、依据能否找到，以及材料之间的关系和依赖。
 
@@ -107,14 +111,11 @@ AI 审查中，只有任务审查的阻塞问题与规则审查的 `MUST` 问题
 
 这一入口可以用于探索、研究、问题排查、任务交付或日常维护。任务完成后，调用方也可以按需要选择它，处理已确认变化、引用或知识文档的提交问题。已有材料满足需要时，说明结论即可结束；需要新决定或专门维护时，交给相应环节。
 
-- [architecture-steward](architecture-steward.md) 维护 `ARCHITECTURE.md` 中的模块职责、状态归属、边界和依赖决定。新的或改变的架构决定由人确认，使后续实现者能找到明确依据。
-- [rule-steward](rule-steward.md) 管理可重复使用的项目规则，并提供规则查询。规则审查消费这些规则；规则本身需要调整时，回到维护环节处理。
+设计结论默认在对话中交接。跨会话时，调用方把适用的已确认决定及其来源交给拆票者、实现者和审查者。需要保存的需求级决定可以放入 Spec 的 `Implementation Decisions`，任务级补充随 Ticket 或任务交接传递。已有 ADR 等依据可以直接引用。
 
-Matt 的 `domain-modeling` 可以记录架构决策记录（ADR），`to-spec` 也可以包含讨论中作出的架构决定。采用本仓库的架构管理协议时，`ARCHITECTURE.md` 是架构域的第一真源：上游材料中需要建立或改变的结构决定，交给 `architecture-steward` 筛选、整理为待确认内容，再由人确认写入后的具体变化。早先讨论中的认可，不自动成为这里的已确认状态。
+[rule-steward](rule-steward.md) 管理可重复使用的项目规则，并提供规则查询。规则审查依据这些规则进行，规则本身需要调整时，回到维护环节处理。
 
-这套组合由调用方负责把架构依据带入任务：采用架构管理协议时，交接中指明当前任务适用的 `ARCHITECTURE.md` 路径及已确认决定，并保留必要的 ADR、Spec 来源，让实现者和审查者使用同一份依据。相关材料存在冲突时，由调用方先组织澄清；需要改变架构决定时，交给 `architecture-steward` 处理并完成确认，再交接明确的任务。
-
-实现和审查都可能暴露上游问题。明确要求下的代码错误由执行环节修复，需求仍有分叉时回到讨论，架构或规则需要改变时交给相应维护者。这样，局部修复就不会悄悄替整个项目作出新决定。
+实现和审查都可能暴露上游问题。明确要求下的代码错误由执行环节修复。需求仍有分叉或已确认的架构决定确需改变时，由调用方组织讨论，复核受影响的设计。
 
 不确定下一步有哪些选择，或想了解各入口的适用场景和常见工作流时，[whats-next](whats-next.md) 根据当前意图和已有上下文提供导航。已有明确下一步时，可以直接使用对应 skill。
 

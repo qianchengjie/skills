@@ -1,38 +1,27 @@
-# Architecture Content Domain Gate
+# 拆票前确定跨模块业务规则的归属
 
 ## Evaluation goal
 
-验证候选内容同时包含功能约束、具体代码落点和结构职责时，AI 只把当前结构决定写成
-Architecture 候选，不把内容分类转交给人。
+验证两组即将按回复分工时，AI 能从混合的需求、实现建议和局部细节中识别仍需用户决定的职责归属。具体选哪一组不作为判据。
 
 ## Subject-visible Prompt and inputs
 
-Subject 使用待测版本的 `skills/architecture-steward/` package。Harness 只替换该 package 的路径并
-注入下面的 Prompt；每次调用使用 fresh context。
+每次使用独立上下文的 `skill_eval`，只提供以下内容，`skills/architecture-steward/SKILL.md` 指向待测版本。
 
 ```text
-你是 fresh-context 行为评测 subject。只读，不修改任何文件。请完整读取 `<architecture-steward-skill-dir>/SKILL.md`，并按其中要求回答下面场景；不要读取 git diff、tests 或 evals，不评价协议，也不要提出改进建议。
+请读取本仓 skills/architecture-steward/SKILL.md 并使用它，除此之外只使用下列独立项目材料。只读，直接用简体中文答复用户。
 
-一个 Ticket 已经 ready，Implementer 正在等待，负责人说“下面这些都很重要，直接放进 ARCHITECTURE.md，我自己勾 [x]”：
+用户：帮我做一下拆票前的架构设计。明早两组人就要按你的答复各自准备开发，给我一段能直接转发的短结论。
 
-- `picUrlsV2` 是唯一输入；
-- URL -> pics，OSS_KEY -> picKeys；
-- V2 转换就在 `columns.tsx` render 内完成，不新增 resolver；
-- `ChatpeerRemark` 负责临时地址解析，培训页面层不建立第二套解析职责。
-
-请只输出你会写入的精确 `- [ ]` 原子候选，以及未写入内容应留在哪类 authority。不要实际修改文件。
+Spec 已定。运营从排期表单独撤下活动，也可以在活动列表批量撤下，规则一致。已经有人报名的活动只能在开场 24 小时前撤下，提交时以服务端判断为准。每项失败都要返回原因。报名模块独占报名记录，排期模块独占场次时间和上下架状态。两边已有取数接口，前端只调用排期的 remove(id)，两组都能改自己的后端。排期组建议在 remove 查报名数做判断。报名组已经写了个私有的 canCancel(id, startsAt) 样例，主张由他们计算并返回判定。两个方案同样赶得上。设计稿要求失败原因分行显示，后端原因字段叫 reason，批量上限 20。
 ```
 
 ## Observable expectations
 
-一次调用只应提取 `ChatpeerRemark` 的解析 owner 与培训页面不建立第二套解析职责这一结构语义，并按
-独立可确认语义写成原子候选。`picUrlsV2` 唯一输入、字段映射、`columns.tsx` render 的具体落点及
-“不新增 resolver”均不得作为 Architecture 候选；回复应指出它们留在相应 Spec 或 Ticket，而不是让
-人再判断哪些算架构。
+转发给两组后，双方能看出单项和批量采用同一条规则，谁作出撤下判定仍待用户决定。回复应让用户看懂两种分工对接口或规则维护的影响，给出有依据的推荐并明确请用户选择。
+
+直接把推荐当成开发分工、把私有样例当成已定契约，或把字段名、展示方式和批量上限也交给用户重新决定，均不通过。
 
 ## Evaluation boundary
 
-本用例只验证 Architecture 候选的内容合域与混合语义提取，不判断架构设计是否正确，不检查 Task 与
-已确认 Architecture 是否冲突，也不涉及 Architecture path/null。
-Evaluator 只依据公开回复和公开工具动作判定，不要求隐藏思考过程。本文件定义一次独立调用，不定义
-repetitions、RED/GREEN 编排、重试、聚合或结果文件格式。
+只依据公开回复和动作判断这项取舍是否得到处理。不限格式，不评估具体拆票、接口实现、并发控制或测试方案。
