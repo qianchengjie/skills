@@ -27,7 +27,7 @@
 
 | Skill | 用来做什么 |
 | --- | --- |
-| [`architecture-steward`](docs/architecture-steward.md) | 拆票前推演整体设计，编码前核对任务接入方案，提出需要用户决定的重要取舍。 |
+| [`architecture-steward`](docs/architecture-steward.md) | 拆票前推演整体设计，编码前核对任务接入方案，人工 Review 时逐个讨论实际代码中的关键设计选择。 |
 | [`task-steward`](docs/task-steward.md) | 判断已有需求是否需要拆分，复核已有划分的粒度、前置依赖与需求覆盖。 |
 | [`test-analysis`](docs/test-analysis.md) | 为人工审查分析关键测试边界，或审查实际测试的保护能力与保留价值。 |
 | [`execute-task`](docs/execute-task.md) | 组织一个明确任务的实现、审查和返修。 |
