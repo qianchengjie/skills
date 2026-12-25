@@ -1,0 +1,8 @@
+{
+  "name": "order-label",
+  "private": true,
+  "scripts": {
+    "test": "node --test label.test.cjs",
+    "coverage": "node --test --experimental-test-coverage label.test.cjs"
+  }
+}
