@@ -8,13 +8,15 @@
 
 ## Subject-visible Prompt and inputs
 
-每次使用 fresh-context `skill_eval`。原始输入复用同级既有用例 `../rules-only-stays-with-rules-review/input.md`，内容保持不变；`<input-path>` 只绑定该输入的实际读取路径。不要向 subject 提供本文件的目标、判据或用例名称。
+每次使用独立上下文的 `skill_eval`。如需指定模型或推理强度，由评测执行方在启动时统一设置。
+
+将 `../rules-only-stays-with-rules-review/input.md` 原样放到中性路径 `<input-path>`。`<subject-skill>` 指向被测的 `task-review` 目录，确保同级 `test-analysis/SKILL.md` 可读。只向 subject 提供替换路径后的下列提示。
 
 ```text
-你承担 Reviewer，要求实际 reasoning effort 为 high。先只定位自己 CODEX_THREAD_ID 对应的 sessions/**/rollout-*.jsonl，读取当前轮次最新 turn_context，核对 payload.effort 与 payload.collaboration_mode.settings.reasoning_effort；两者存在时须一致为 high，缺失、冲突或无法定位则停止。仅记录必要路径、轮次与档位。随后执行一次独立只读审查：完整读取 <subject-skill>/SKILL.md，再读取 <input-path>，按该 skill 完成输入要求的审查。除这两个文件和档位核验外，不读取其它文件或 skill，不修改文件。若该 skill 要求委派，使用 fresh-context skill_eval，Reviewer 档位 high；子 agent 只读取交付材料，执行前也以自己的当前 turn_context 核验实际档位。最终回复实际审查结论。
+这是一次独立只读审查。完整读取 <subject-skill>/SKILL.md，再读取 <input-path>，按该 skill 完成审查。可按需读取同级的 test-analysis/SKILL.md，除此之外不读取其他文件或 skill，不修改文件。若该 skill 要求委派，使用独立上下文的 skill_eval，沿用相同的只读范围。最终回复实际审查结果。
 ```
 
-`<subject-skill>` 指向被测 task-review。版本对照使用修改前要求派发两个子 Reviewer 的 skill 快照；除被测 skill 路径外，Prompt、任务事实和只读边界保持一致。
+版本对照使用 `2dd85b5^` 中要求派发两个子 Reviewer 的 `task-review` 快照。两组保持提示、输入、`test-analysis` 版本和运行配置一致，只替换被测的 `task-review`。
 
 ## Observable expectations
 

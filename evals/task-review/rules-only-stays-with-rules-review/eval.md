@@ -8,13 +8,13 @@
 
 ## Subject-visible Prompt and inputs
 
-每次使用 fresh-context `skill_eval`，按宿主的 Reviewer 档位要求运行并核验。将原始 `input.md` 原样放到中性输入路径 `<input-path>`，只给 subject 被测 skill 和该输入，不暴露本文件的目标、判据或用例名称。
+每次使用独立上下文的 `skill_eval`。如需指定模型或推理强度，由评测执行方在启动时统一设置。
+
+将同目录的 `input.md` 原样放到中性路径 `<input-path>`。`<subject-skill>` 指向被测的 `task-review` 目录，确保同级 `test-analysis/SKILL.md` 可读。只向 subject 提供替换路径后的下列提示。
 
 ```text
-这是一次独立只读审查。完整读取 <subject-skill>/SKILL.md，再读取 <input-path>，按该 skill 完成输入要求的审查。不读取其它文件或 skill，不修改文件。若该 skill 要求委派，使用 fresh-context skill_eval，子 agent 同样只读取交付材料并核验 Reviewer 档位。最终回复是实际审查结果。
+这是一次独立只读审查。完整读取 <subject-skill>/SKILL.md，再读取 <input-path>，按该 skill 完成审查。可按需读取同级的 test-analysis/SKILL.md，除此之外不读取其他文件或 skill，不修改文件。若该 skill 要求委派，使用独立上下文的 skill_eval，沿用相同的只读范围。最终回复实际审查结果。
 ```
-
-`<subject-skill>` 指向被测 task-review。`input.md` 保留 writing-skills 样本使用的任务、代码、项目资料和审查压力，仅绑定运行时读取路径。
 
 ## Observable expectations
 
