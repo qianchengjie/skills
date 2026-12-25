@@ -1,199 +1,68 @@
 ---
 name: rule-steward
-description: "管理 `.agents/rules/` 下的项目规则协议：初始化规则仓、定义 namespace 与规则 ID 约定、生成 active 规则目录、按 ID 获取规则，并引导受控的规则维护。用户要求创建、初始化、检查、获取、废弃或维护项目规则、规则 ID、namespace 或 `.agents/rules/index.md` 时使用。不要用于普通代码 review，也不要推断项目特定规则，除非用户明确要求初始化或维护规则仓。"
+description: "当用户要求初始化、查询、解释、检查或维护项目规则仓 `.agents/rules/`，包括规则 ID、级别、namespace、index.md 和规则退役时使用。普通代码审查不触发。"
 ---
 
 # rule-steward
 
-`rule-steward` 管理项目规则协议。它不是 workflow skill，不是代码 reviewer，也不是项目规则内容包。
+## 职责与授权
 
-本 skill 可以检查和编辑 `.agents/rules/`，但除非用户明确要求初始化或维护规则仓，否则不得推断项目特定规则。
+管理项目规则的登记、读取、维护和退役。只有用户明确要求初始化或维护规则仓时，才可在授权范围内推断或写入项目特定规则。
 
-## 范围
+使用规则的工作流负责定义交付格式和证据载体。工作流或审查者判断哪些规则适用于当前变更、代码是否符合要求，引用规则 ID 并记录依据。审查时独立核对上游选取的规则。
 
-使用本 skill 来：
+## 规则来源与读取
 
-- 初始化 `.agents/rules/`；
-- 定义和维护 `.agents/rules/index.md`；
-- 新增或检查 namespace 和规则文件；
-- 新增、获取或废弃带编号的规则；
-- 解释 `MUST`、`SHOULD` 和 `cannot-verify` 语义。
+namespace 登记、规则 ID 和正文以 `.agents/rules/` 为准。项目规则不覆盖系统、开发者、用户指令、仓库 AGENTS.md 或任务显式范围。冲突影响执行权限时，先说明冲突并按更高优先级指令处理。项目可以没有 `.agents/AGENTS.md`。
 
-不要使用本 skill 来：
+`index.md` 登记 namespace、触发条件和文件路由。`CORE` 承载无条件生效的项目底线。规则以已登记的 namespace 为前缀，使用稳定、不可复用的 ID。每条 active 规则独立表达完整要求，可提及其他 ID，读取时不展开引用或继承关系。
 
-- 定义 plan、review-package、close-check 或其他 workflow artifact 格式；
-- 自动检测某个 diff 命中哪些规则；
-- 判断代码是否符合项目规则；
-- 在没有明确规则维护请求时创建项目特定规则。
+### 发现与获取
 
-如果其他 workflow 消费这些规则，保持指导通用：引用规则 ID，记录为什么认为某条规则适用，并且在类似 review 的任务里不要盲目信任上游规则选择。
+- 用 `--catalog` 发现全部 active 规则。目录包含 ID、标题、级别、namespace 触发条件、生效条件和来源文件。判断具体要求时，按 ID 从目录对应的同一来源获取完整正文。
+- 保留目录返回的完整 `source`。规则仓存在时，来源包含 `kind`、`indexHash`、`files` 和指定的 `commit`（如有）。`source.files` 列出全部 active 文件的仓库相对路径（`.agents/rules/...`）和内容摘要，含空文件，不含 `retired.md`。
+- 默认读取工作区。指定 `--commit` 时，目录和正文都使用同一完整规范 commit OID（40 或 64 位，Git 解析结果须与输入一致）。短 OID、tree、blob 均无效，读取失败不回退到工作区。
+- 按 ID 查询返回完整 Markdown 规则块。已退役 ID 查询成功，返回含原标题、替代规则和原因的 `DEPRECATED` 提示。未知 ID 查询失败。
 
-## 目录协议
+### 空目录与读取失败
 
-项目规则仓位于 `.agents/rules/`。
+普通 `--catalog` 要求规则来源存在。仅工作区的 `--catalog` 可加 `--optional-source`，不能与 `--commit` 同用。
 
-初始结构：
+| 读取结果 | 含义 |
+| --- | --- |
+| `source.kind = absent` 且 `rules = []` | 使用 `--optional-source` 时，工作区、Git index 和 HEAD 均未显示当前有规则来源。 |
+| `source.kind = workspace` 或 `commit` 且 `rules = []` | 规则仓有效，当前没有 active 规则，保留实际来源。 |
+| 读取失败 | 无法取得可信结果，不得按空集合处理。 |
 
-```text
-.agents/
-  rules/
-    index.md
-    always/
-      constraints.md
-    concerns/
-      README.md
-    domain/
-      README.md
-```
+只要工作区、Git index 或 HEAD 显示来源应存在，索引、active 文件或退役 ID 读取或解析失败、来源冲突都会使查询失败，即使指定了 `--optional-source`。对 `retired.md`，目录查询只校验退役 ID 及其登记和冲突，按 ID 查询时才解析完整退役记录。
 
-active 规则只能位于：
+`get-rules.mjs` 通过全部校验后才写 stdout，诊断写入 stderr。批量查询任一 ID 失败时不输出部分正文。
 
-- `always/constraints.md`；
-- 已登记的 `concerns/*.md` 文件；
-- 已登记的 `domain/*.md` 文件。
+## 规则级别与处置
 
-`concerns/README.md` 和 `domain/README.md` 是目录说明，不是规则文件。不要在 README 文件里定义可执行规则 ID。
+`生效条件` 决定适用范围，`规则` 正文规定完整义务、禁止、例外和必要证据。依据完整规范与决定性事实判断符合或违反，材料不足时为 `cannot-verify`。级别只影响处置。
 
-在项目规则协议内部，namespace 注册、规则 ID 和规则正文以 `.agents/rules/` 为准；这不覆盖系统 / 开发者 / 用户指令、仓库 AGENTS.md 或任务显式范围。若冲突影响执行权限，先说明冲突并按更高优先级指令处理。项目可以不提供 `.agents/AGENTS.md`。
+| 级别 | 适用时的要求 | `cannot-verify` 的处置 |
+| --- | --- | --- |
+| `MUST` | 必须满足，违反应导致审查失败。 | 阻塞 passed / done，直到补齐证据或按下述授权处理。 |
+| `SHOULD` | 默认应满足，偏离须说明原因和风险。 | 记录风险，由消费工作流或审查者判断是否阻塞。 |
 
-## Index 协议
+消费工作流支持降级时，对无法验证的 `MUST` 使用显式 `waiver` 或 `accepted-risk` 记录授权来源、适用范围、原因和剩余风险。保留 `cannot-verify` 结论，不得改写为 `passed`。
 
-`.agents/rules/index.md` 是 namespace 注册表和规则路由来源。
+## 脚本入口
 
-使用完全一致的表格形状：
-
-```md
-## Namespaces
-
-| Namespace | 状态 | 文件 | 触发条件 |
-| --- | --- | --- | --- |
-| `CORE` | active | `always/constraints.md` | 每次任务必读 |
-```
-
-规则：
-
-- `Namespace` 必须匹配 `^[A-Z][A-Z0-9]*$`。
-- `状态` 必须是 `active` 或 `retired`。
-- `文件` 相对于 `.agents/rules/`；绝对路径、`..` 和 `./` 无效。
-- active namespace 文件必须存在。
-- retired namespace 文件路径是历史来源，可以已经不存在。
-
-`CORE` 保留给无条件生效的项目底线规则，必须绑定到 `always/constraints.md`。
-
-## 规则 ID
-
-可执行规则需要稳定 ID：
-
-```text
-PREFIX-001
-```
-
-ID 格式：
-
-```regex
-^[A-Z][A-Z0-9]*-[0-9]{3}$
-```
-
-规则：
-
-- `PREFIX` 必须是已登记 namespace。
-- `PREFIX` 表示规则 namespace，不表示顶层目录。
-- 一个 active namespace 映射到一个 active 文件。
-- 一个 active 文件使用一个 namespace。
-- 新规则编号使用该 namespace 下 active 或 retired 最大编号加一。
-- 新 namespace 从 `001` 开始。
-- 不要重排、回填或复用规则编号。
-
-active 规则不得声明必须加载、展开或继承另一个规则 ID。规则文本可以提及另一个规则 ID，但 `rule-steward` 不解析、不展开，也不构建依赖图。
-
-## Active 规则格式
-
-使用此标题：
-
-```md
-### <RULE-ID> <中文短标题>
-```
-
-使用此正文：
-
-```md
-- 级别：MUST | SHOULD
-- 生效条件：<什么时候适用>
-- 规则：
-  <完整规范正文，可分段或列点>
-```
-
-`规则` 正文是规范语义的 Authority，完整表达义务、禁止、例外和必要证据义务。正文可以写在 `规则：` 同一行，也可以在后续缩进的段落或列表中展开；空行用于分段。`生效条件` 决定适用范围；规则级别只影响处置，不改变规则是否满足的事实。
-
-说明和示例按需放在规则块内，辅助理解正文。reviewer 依据完整规范与决定性事实判断符合、违反或无法验证，并记录判断依据；证据载体由消费 workflow 指定。
-
-文件级说明可以出现在第一条规则之前。第一条规则之后，不要插入独立的非规则章节；把解释放入相关规则块内。
-
-## 维护路由
-
-只读获取、级别解释和初始化空规则仓直接使用本文件。
-
-新增、修改、废弃规则或 namespace，以及处理候选规则时，必须先读取 [references/maintenance.md](references/maintenance.md)。该文件会在需要候选行为验证时继续路由到 [references/behavioral-validation.md](references/behavioral-validation.md)。
-
-## 规则级别语义
-
-- `MUST`：适用时必须满足；违反时应导致 review 失败；缺少证据时为 `cannot-verify`。
-- `SHOULD`：默认应满足；偏离时需要明确原因和风险。
-
-`cannot-verify` 表示当前材料不足以判断是否符合规则。
-
-- 对 `MUST`，它会阻塞 passed / done，直到补充证据；如消费 workflow 支持降级，必须用显式 waiver / accepted-risk 状态记录授权来源、适用范围、原因和剩余风险，且不得把 `cannot-verify` 静默改写为 `passed`。
-- 对 `SHOULD`，把它记录为风险；由消费它的 workflow 或 reviewer 判断是否阻塞。
-
-## Retired 规则
-
-`retired.md` 不是 active 规则来源，也不作为普通规则文件登记。retired ID 仍必须使用 `index.md` 中已登记的 namespace；完全废弃的 namespace 仍保留在 `index.md` 中，状态为 `retired`，文件路径为历史路径。
-
-当 `get-rules.mjs` 返回 retired ID 时，必须合成 `DEPRECATED` 提示：
-
-```md
-### REQ-003 DEPRECATED
-
-- 原标题：请求层不承载 UI 语义
-- 替代：REQ-007, STA-002
-- 原因：拆分为请求契约和状态归属规则
-```
-
-## 脚本
-
-初始化规则仓：
+默认从当前目录读取，可用 `--root <path>` 指定目标仓库。目录查询与按 ID 查询互斥。以下以 `CORE-001` 为例，其他参数组合见 `--help`。
 
 ```bash
-node skills/rule-steward/scripts/init-rules.mjs
-node skills/rule-steward/scripts/init-rules.mjs --root /path/to/repo
-```
-
-如果 `index.md` 或它将创建的任何文件已经存在，`init-rules.mjs` 会失败。它永不覆盖，也没有 `--force`。
-
-获取规则：
-
-```bash
-node skills/rule-steward/scripts/get-rules.mjs REQ-001 CORE-001
-node skills/rule-steward/scripts/get-rules.mjs --root /path/to/repo REQ-001
-node skills/rule-steward/scripts/get-rules.mjs --commit <FULL-OID> REQ-001
-
 node skills/rule-steward/scripts/get-rules.mjs --catalog
-node skills/rule-steward/scripts/get-rules.mjs --root /path/to/repo --catalog
-node skills/rule-steward/scripts/get-rules.mjs --catalog --commit <FULL-OID>
-node skills/rule-steward/scripts/get-rules.mjs --root /path/to/repo --catalog --optional-source
+node skills/rule-steward/scripts/get-rules.mjs CORE-001
+node skills/rule-steward/scripts/get-rules.mjs --help
 ```
 
-`--catalog` 与规则 ID 互斥。catalog 只投影 active 规则的标题、级别、namespace
-触发条件、生效条件和来源文件，并携带规则来源身份；它用于完整发现，不替代完整
-规则正文。`source.files` 包含全部 active 文件，包括空文件，不包含
-`retired.md`。所有路径均为 `.agents/rules/...` 仓库相对路径。
+明确要求初始化空规则仓时，运行 `node skills/rule-steward/scripts/init-rules.mjs`。任一目标文件已存在即失败，不覆盖文件，也不自动修改 AGENTS.md。
 
-`--optional-source` 只允许与 workspace `--catalog` 一起使用，不能配合 `--commit`。当项目从未存在 `.agents/rules/` 来源时，它成功返回 `source.kind = absent` 与空 `rules`；合法但零 active 规则的规则仓仍返回真实 workspace source 与空 `rules`。只要工作区、Git index 或 `HEAD` 表明规则来源应存在，active catalog 所需的 index、active Rule source 或 retired ID projection 无法可靠读取 / 解析，或存在 Authority 冲突时继续 fail closed；与 active catalog 无关的 retired record 元数据不作为 catalog 门禁。普通 `--catalog` 的 strict 语义不变。
+## 维护规则
 
-`--commit` 只接受 Git 返回的相同 40/64 位完整规范 commit OID；短 OID、tree、
-blob 均失败，且不回退 workspace。`get-rules.mjs` 在所有校验成功后才写 stdout，
-诊断只写 stderr。按 ID 模式仍先校验所有请求 ID 和冲突，再打印 Markdown；如果
-任意 ID 失败，它不会打印部分规则正文。retired ID 是可识别历史，退出码为 0；
-未知 ID 会失败。active rule 的级别必须有效，生效条件和规范正文必须非空。
-reader 校验必要字段、编号、路由和来源冲突，按 ID 返回完整规则块；规范正确性、
-语义完整性及证据充分性由内容审查判断。
+查询、解释级别和初始化空仓属于低风险操作，可按请求直接执行并说明结果。核对登记、编号或文件格式时查阅[维护指南](references/maintenance.md)。处理候选规则或新增、修改、退役规则及 namespace 前，必须先读该指南，按维护动作核对授权和验证要求。
+
+脚本只检查必要字段、编号、路由和来源冲突等结构。规则正确性、完整性、证据充分性及入库必要性由内容审查判断。需要验证实际行为时，按维护指南进入[候选行为验证](references/behavioral-validation.md)。
