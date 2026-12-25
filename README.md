@@ -38,7 +38,6 @@
 | [`knowledge-steward`](docs/knowledge-steward.md) | 维护项目长期知识与引用关系，并在需要时整理知识文档的提交候选。 |
 | [`rule-steward`](docs/rule-steward.md) | 建立和维护项目规则，提供规则查询。 |
 | [`whats-next`](docs/whats-next.md) | 了解下一步有哪些选择、各入口的适用场景和常见工作流。 |
-| [`checkpoint`](docs/checkpoint.md) | 保存讨论进展，方便在另一个会话中接着讨论。 |
 | [`tell-me-first`](docs/tell-me-first.md) | 在动手前简要说明准备做什么，等待你的确认。 |
 | [`way-out`](docs/way-out.md) | 当前路线受阻时，重新寻找和比较可行方向。 |
 | [`bounded-agency-review`](docs/bounded-agency-review.md) | 检查给 AI 的规则和流程是否职责清楚、边界合理，是否有多余机制。 |
