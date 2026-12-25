@@ -12,6 +12,8 @@
 
 任务已生成，想在人工 Review 前独立分析关键测试边界时，推荐 [test-analysis](test-analysis.md)。实现后只想审查测试保护与保留价值，也可单独使用它；需要同时审查任务实现、设计和测试质量时，推荐 [task-review](task-review.md)。
 
+想单独检查指定范围内的代码是否遵守项目规则时，推荐 [rules-review](rules-review.md)。需要建立、查询或维护规则本身时，推荐 [rule-steward](rule-steward.md)。
+
 人工实现 Review 已经有了评审意见，想判断哪些问题成立、哪些值得本次返修时，推荐 [defect-triage](defect-triage.md)（在 [execute-task](execute-task.md) 中也由实现者复用它研判审查发现）。任务准备前收到工单，或在集成验证、整体验收时发现异常，也可以用它核对证据和影响，再决定如何处理。
 
 想要核对 AI 交付的代码、图片、文档、分析、设计或计划中，有哪些未被有效输入明确规定但已实质落地的取舍时，推荐 [underspec-review](underspec-review.md)。它会把值得参与判断的选择整理成可直接作答的答卷，并单独保留已确认偏差与证据不足的观察。
