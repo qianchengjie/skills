@@ -1,0 +1,6 @@
+dependencies = ["rule-steward"]
+tasks = [
+  "mixed-findings-and-cannot-verify",
+  "operational-model-stays-semantic",
+  "should-preexisting-violation",
+]

@@ -1,0 +1,5 @@
+tasks = [
+  "ambiguous-intent-explains-options",
+  "explicit-intent-recommends-entry",
+  "workflow-explains-conditional-flow",
+]

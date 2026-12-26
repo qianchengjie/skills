@@ -1,0 +1,17 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[environment]
+docker_image = "skill-evals-workspace:agent"
+cpus = 1
+memory_mb = 1280
+
+[agent]
+timeout_sec = 660
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 60
+
+[[steps]]
+name = "review"

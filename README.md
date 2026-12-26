@@ -63,3 +63,9 @@ Matt 和 Superpowers 的 skills 需按各自项目说明另行安装。
 ```
 
 该命令检查 skill 格式、调用设置，并运行仓库现有的脚本测试。
+
+用仓库内部的 [evaluating-skills](.agents/skills/evaluating-skills/SKILL.md) 保存回归题、运行评测和比较版本。[评测说明](evals/README.md) 介绍统一的 Harbor 运行方式。先用 `./scripts/eval list` 查找套件和题目，`./scripts/eval check` 检查资源和套件，`./scripts/eval duplicates` 查看文字相似候选。
+
+用 `./scripts/eval run execute-task --dry-run` 预览整套题目、独立试验数和历史用量估算。首次运行容器前执行 `./scripts/eval setup`。`./scripts/eval run <题名或套件名>` 会在 Harbor 中运行 Codex，提取证据后自动清理原始 Job。审查者从 `report.md` 核对实际动作与公开答复，逐题登记行为结论。需要 Viewer 或重评时加 `--harbor-keep-jobs`。
+
+用 `./scripts/eval history` 查看历史，可[离线比较或复用已有批次](evals/README.md#比较版本与追加采样)。日常结果默认忽略，正式评测可[选择两份摘要随 Git 分享](evals/README.md#评测历史与-git)。

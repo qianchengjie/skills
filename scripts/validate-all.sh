@@ -17,7 +17,7 @@ validate_skill() {
 
   node "$INVOCATION_VALIDATOR" "$skill"
 
-  if python3 -c 'import yaml' >/dev/null 2>&1; then
+  if [ -f "$VALIDATOR" ] && python3 -c 'import yaml' >/dev/null 2>&1; then
     [ -n "$TMP_DIR" ] || TMP_DIR=$(mktemp -d)
     projected_skill="$TMP_DIR/$(basename "$skill")"
     mkdir -p "$projected_skill"
@@ -54,8 +54,20 @@ validate_skill() {
     exit 1
   }
 
-  echo "$skill: ok (fallback validation; PyYAML unavailable)"
+  echo "$skill: ok (basic validation, quick_validate.py or PyYAML unavailable)"
 }
+
+if [ "${1:-}" = "--skills-only" ]; then
+  shift
+  if [ "$#" -eq 0 ]; then
+    echo "请指定需要校验的 Skill 名称" >&2
+    exit 2
+  fi
+  for name in "$@"; do
+    validate_skill "$ROOT/skills/$name"
+  done
+  exit 0
+fi
 
 for skill in "$ROOT"/skills/*; do
   [ -d "$skill" ] || continue

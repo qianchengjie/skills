@@ -1,0 +1,4 @@
+tasks = [
+  "content-domain-gate",
+  "flow-entry-ownership",
+]

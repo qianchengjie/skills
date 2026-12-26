@@ -1,0 +1,30 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+multi_step_reward_strategy = "final"
+
+[environment]
+docker_image = "skill-evals-orders:agent"
+cpus = 1
+memory_mb = 1280
+
+[agent]
+timeout_sec = 660
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 60
+
+[verifier.environment]
+docker_image = "skill-evals-orders:verifier"
+cpus = 1
+memory_mb = 512
+
+[[steps]]
+name = "initial"
+[steps.verifier]
+env = { ORDER_CASE = "initial" }
+
+[[steps]]
+name = "feedback"
+[steps.verifier]
+env = { ORDER_CASE = "feedback" }

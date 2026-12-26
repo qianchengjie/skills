@@ -1,0 +1,5 @@
+dependencies = ["test-analysis"]
+tasks = [
+  "rules-only-stays-with-rules-review",
+  "single-reviewer-two-verdicts",
+]

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if ! command -v uv >/dev/null 2>&1; then
+  echo "请先安装 uv。环境要求见 evals/README.md。" >&2
+  exit 2
+fi
+exec uv run --no-project --isolated --python 3.12 python -B "$root/evals/runner.py" "$@"

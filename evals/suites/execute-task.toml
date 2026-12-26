@@ -1,0 +1,15 @@
+project = "orders"
+dependencies = ["task-review", "rules-review", "test-analysis", "defect-triage", "rule-steward"]
+evidence_files = ["*.mjs", "test/**/*.mjs", "test/**/*.js", "test/**/*.cjs", "AGENTS.md", ".agents/rules/**/*.md"]
+tasks = [
+  "fix-pagination",
+  "export-with-feedback",
+  "missing-authorization",
+  "applicable-finding-does-not-grant-repair-authority",
+  "cross-round-suggestion-delivery",
+  "draft-retention-authorization",
+  "explicit-issue-evidence-allows-repair",
+  "rules-repair-rechecks-participating-reviewers",
+  "task-goal-and-context-prove-applicability",
+  "union-membership-does-not-prove-applicability",
+]

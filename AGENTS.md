@@ -22,6 +22,7 @@
 
 ### 行为验证
 
+- 用户要求评测现有 Skill、比较版本、解读结果或将已验证的用例保存为回归题时，使用仓库内部的 [evaluating-skills](.agents/skills/evaluating-skills/SKILL.md)。从 `./scripts/eval list` 查找题目，正式回归统一由 Harbor 运行。例如“评测一下 execute-task”中的 `execute-task` 是被测对象。
 - 使用 `writing-skills` 通过 subagent 运行 RED/GREEN 行为测试时，必须使用项目 custom agent `skill_eval`；其余测试协议仍由 `writing-skills` 定义。
 - 行为 eval 应通过包含真实取舍或对抗条件的场景，验证模型是否在边界内作出符合目标函数的决策和可观察动作，不把复述全部规则、字段、步骤或说明作为主要通过条件；若 subject 仅靠堆叠内容即可通过，应重写场景与判定标准，而不是继续增加要求。
 
