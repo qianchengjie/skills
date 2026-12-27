@@ -2,19 +2,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import tomllib
 from types import SimpleNamespace
 import unittest
 
-from test_suites import Workspace, ROOT
-
-sys.path.insert(0, str(ROOT / "evals"))
-import records
-import runner
-import suites
-from evidence import write_json
+from test_suites import Workspace
+from skill_evals import records, runner, suites
+from skill_evals.evidence import write_json
 
 
 ONE = "rules-only-stays-with-rules-review"

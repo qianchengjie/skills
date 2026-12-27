@@ -25,7 +25,7 @@ class Workspace(unittest.TestCase):
             ("GIT_", "SKILL_EVAL_", "OPENAI_", "CODEX_"))}
 
     def cli(self, *args, code=0):
-        proc = subprocess.run([sys.executable, "-B", self.evals / "runner.py", *args],
+        proc = subprocess.run([sys.executable, "-I", "-B", "-m", "skill_evals", *args],
                               env=self.env, cwd=self.root, capture_output=True, text=True)
         self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
         return proc.stdout + proc.stderr

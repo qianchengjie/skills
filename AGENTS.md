@@ -20,9 +20,30 @@
 
 ## Skill 验证
 
+### 运行评测
+
+用户要求评测现有 Skill、比较版本、估算用量、解读结果或保存回归题时，在本仓库根目录直接调用私有框架 [skill-evals](https://github.com/qianchengjie/skill-evals)。准备 Git、[uv](https://docs.astral.sh/uv/getting-started/installation/)（含 `uvx`）和该仓库的 GitHub SSH 读取权限。首次调用由 uv 准备 Python 3.12 和固定版本的框架，无需单独克隆或全局安装。
+
+以“评测一下 execute-task”为例，`execute-task` 是被测对象。在同一终端设置 `SKILL_EVALS_SOURCE`、列题、查历史和预检。以下命令不启动容器或调用模型。
+
+```sh
+SKILL_EVALS_SOURCE='git+ssh://git@github.com/qianchengjie/skill-evals.git@24af86abe1e9dc09adaff9b394c42b5f5edda83d'
+uvx --python 3.12 --from "$SKILL_EVALS_SOURCE" skill-evals list
+uvx --python 3.12 --from "$SKILL_EVALS_SOURCE" skill-evals history execute-task
+uvx --python 3.12 --from "$SKILL_EVALS_SOURCE" skill-evals run execute-task --dry-run
+```
+
+下列子命令沿用上面的 `uvx --python 3.12 --from "$SKILL_EVALS_SOURCE" skill-evals` 前缀。环境、选题、审查和入库示例见[评测说明](evals/README.md)。
+
+- 用 `list` 核对覆盖范围，`check [Skill]` 检查套件和资源（需要 Node.js），`duplicates [Skill]` 查看文字相似候选。只关注一项行为时用 `run <题名>`，`run <套件名>` 默认跑整套。
+- 用 `history <Skill>` 查批次。已有两批结果时用 `diff <Skill> <旧批次> <新批次>` 离线比较。需新增试验时，用 `compare <目标> --reuse <批次>` 复用兼容基线，或用 `compare <目标> --base <Git 引用>` 跑两版。
+- 新增试验前给 `run` 或 `compare` 加 `--dry-run`，核对题目、配置、复用和新增次数及预计用量。仅要求预检或离线分析时到此为止。
+- 正式回归统一由 Harbor 运行。首次运行前启动支持 Linux 容器和 Compose 的 Docker，执行 `setup`。使用本机 Codex 登录时执行 `export CODEX_FORCE_AUTH_JSON=1`，也可使用 `OPENAI_API_KEY`。按授权范围去掉 `--dry-run` 执行。需要 Viewer 或重评时加 `--harbor-keep-jobs`。
+- 从 `.eval-results/<Skill>/<批次号>/report.md` 查看结果。由未参与交付的审查者对照题面、`rubric.md`、实际变更、轨迹和答复，用 `record` 逐题登记 `pass`、`fail` 或 `cannot_verify`。机器检查与行为结论分别报告，证据不足时说明缺口。
+- 用户要求长期复跑时，核对已有覆盖，把 `writing-skills` 已验证的场景和独立判据存入 `evals/tasks/<题名>/`，在 `evals/suites/<Skill>.toml` 登记，再用 `list`、`check` 和单题预检核对。
+
 ### 行为验证
 
-- 用户要求评测现有 Skill、比较版本、解读结果或将已验证的用例保存为回归题时，使用仓库内部的 [evaluating-skills](.agents/skills/evaluating-skills/SKILL.md)。从 `./scripts/eval list` 查找题目，正式回归统一由 Harbor 运行。例如“评测一下 execute-task”中的 `execute-task` 是被测对象。
 - 使用 `writing-skills` 通过 subagent 运行 RED/GREEN 行为测试时，必须使用项目 custom agent `skill_eval`；其余测试协议仍由 `writing-skills` 定义。
 - 行为 eval 应通过包含真实取舍或对抗条件的场景，验证模型是否在边界内作出符合目标函数的决策和可观察动作，不把复述全部规则、字段、步骤或说明作为主要通过条件；若 subject 仅靠堆叠内容即可通过，应重写场景与判定标准，而不是继续增加要求。
 
