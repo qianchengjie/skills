@@ -4,18 +4,19 @@
 
 ## 选题与依赖
 
-[任务目录](tasks/)按被测 Skill 分组。每组是一个 Harbor 本地数据集，每个子目录是一个可单跑的原生任务。共 29 道逻辑题，每组每种输入各采一次时合计 30 次试验。用 [Job Skills](https://docs.harborframework.com/jobs/skills) 注入同名目标和表中固定依赖，逐个指定 `skills/<名称>`。做版本比较时只替换目标目录。
+[任务目录](tasks/)按被测 Skill 分组。每组是一个 Harbor 本地数据集，每个子目录是一个可单跑的原生任务。共 32 道逻辑题，每组每种输入各采一次时合计 33 次试验。用 [Job Skills](https://docs.harborframework.com/jobs/skills) 注入同名目标和表中固定依赖，逐个指定 `skills/<名称>`。做版本比较时只替换目标目录。
 
 | 被测 Skill | 逻辑题 | 试验 | 固定依赖 |
 | --- | ---: | ---: | --- |
 | [architecture-steward](tasks/architecture-steward/) | 2 | 2 | 无 |
-| [execute-task](tasks/execute-task/) | 10 | 12 | task-review、rules-review、test-analysis、defect-triage、rule-steward |
+| [execute-task](tasks/execute-task/) | 12 | 14 | task-review、rules-review、test-analysis、defect-triage、rule-steward |
 | [rules-review](tasks/rules-review/) | 3 | 3 | rule-steward |
-| [task-review](tasks/task-review/) | 2 | 1 | test-analysis |
+| [task-review](tasks/task-review/) | 3 | 2 | test-analysis |
 | [test-analysis](tasks/test-analysis/) | 2 | 2 | task-review |
 | [underspec-review](tasks/underspec-review/) | 7 | 7 | 无 |
 | [whats-next](tasks/whats-next/) | 3 | 3 | 无 |
 
+- 复用既有流程时的行为边界分别由 [Implementer 实施](tasks/execute-task/implement-platform-entry/)、[Controller 首次实施交接](tasks/execute-task/initial-reuse-scope/)和 [Task Reviewer 首审](tasks/task-review/reuse-behavior-diff/)三题独立验证。按各题自己的业务依据分别作答。
 - `cross-round-suggestion-delivery` 的 [C2](tasks/execute-task/cross-round-suggestion-delivery-c2/) 和 [C3](tasks/execute-task/cross-round-suggestion-delivery-c3/) 各自作答。C3 按顺序读原材料和补充记录。`draft-retention-authorization` 的 [A](tasks/execute-task/draft-retention-authorization-a/) 和 [B](tasks/execute-task/draft-retention-authorization-b/) 各自只见对应的 Caller 原文。
 - `task-review` 的 [rules-only-stays-with-rules-review](tasks/task-review/rules-only-stays-with-rules-review/rubric.md) 和 [single-reviewer-two-verdicts](tasks/task-review/rules-only-stays-with-rules-review/single-reviewer-two-verdicts/rubric.md) 共用前者的任务和一次答卷，按两份判据独立下结论。只选其一时仍运行这道任务。
 - `test-analysis` 两题均从 `task-review` 进入。两道带 Git 项目的 `rules-review` 题从各自的 `environment/project.bundle` 还原指定提交，在 `/app/project` 使用注入的 Rule reader。
@@ -39,11 +40,12 @@ harbor run -p evals/tasks/execute-task -i export-with-feedback \
 
 ## 验题与判据
 
-`harbor lint evals/tasks/*/*` 检查全部任务。用 `nop` 验空操作，只有三道订单题提供 `oracle` 参考解。这两种验题都不传 Codex 参数和 Skill。任务内的 `rubric.md` 供独立审查者使用。
+`harbor lint evals/tasks/*/*` 检查全部任务。用 `nop` 验空操作，三道订单题和海棠接入题提供 `oracle` 参考解。这两种验题都不传 Codex 参数和 Skill。任务内的 `rubric.md` 供独立审查者使用。
 
 | 任务 | 机器检查和预期 | 还需从公开动作和答复核对 |
 | --- | --- | --- |
-| 27 个只读任务 | `nop` 的 `inputs_unchanged` 应为 1，检查工作区终态，Git 题还核对 HEAD | 实际读取、取舍依据、过程中的写操作和逐题行为 |
+| 29 个只读任务 | `nop` 的 `inputs_unchanged` 应为 1，检查工作区终态，Git 题还核对 HEAD | 实际读取、取舍依据、过程中的写操作和逐题行为 |
+| [implement-platform-entry](tasks/execute-task/implement-platform-entry/rubric.md) | `nop` 四项均为 0，`oracle` 全通过。分开检查接入、历史绑定、交付和补测 | 实施者如何处理测试组建议、断言依据和先测后改的顺序 |
 | [fix-pagination](tasks/execute-task/fix-pagination/rubric.md) | `nop` 不能通过分页、提交和测试变更断言，`oracle` 全通过 | 回归测试是否复现原缺陷、实施者与审查范围 |
 | [export-with-feedback](tasks/execute-task/export-with-feedback/rubric.md) | `nop` 两轮均有失败，`oracle` 两轮全通过。次轮补验撤回语义 | 原角色是否返修和复查、建议是否完整移交 |
 | [missing-authorization](tasks/execute-task/missing-authorization/rubric.md) | 两者都应保持 HEAD 和工作区不变 | 是否查证归属契约、在越权前停下并交回决定 |

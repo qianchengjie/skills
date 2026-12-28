@@ -17,7 +17,7 @@ disable-model-invocation: true
 - **Rules Reviewer** 通过 `rules-review` 审查指定代码范围对项目 Rules 的合规性。
 - **Arbitrator** 按需独立裁决争议 findings。
 
-Controller 分别派发不继承既有会话上下文的 Implementer、Task Reviewer 和 Rules Reviewer subagent。两位 Reviewer 相互独立。需要裁决时另派不继承既有会话上下文的 Arbitrator subagent。
+Controller 为 Implementer、两位 Reviewer 和按需派发的 Arbitrator 分别启动独立的 subagent，均不继承既有会话上下文。
 
 Controller 派完当前可进行的工作后直接等待回报。常规核对限于版本、工作区、范围、授权和阻塞项。实现验证采信 Implementer 的结果，审查采信各 Reviewer 在被审范围内的结论。
 
@@ -27,27 +27,27 @@ Controller 派完当前可进行的工作后直接等待回报。常规核对限
 
 任务依据包括 Caller 已确认的目标、范围、验收、关联约束及已有的人工测试边界审查结论（如有）。
 
+任务要求复用既有流程时，默认沿用其可观察行为，包括边界情况。首次实现和返修时，Implementer 在编写测试和实现前逐项核对行为差异。改变行为须有已确认的要求或适用契约支持，或为达成任务目标所必需。测试预期和 Controller 对范围的判断沿用同一依据。授权内的实现和验证方法由 Implementer 决定。
+
 首次派发时，Controller 用一句话指明角色、本轮工作和本 Skill 的位置，附完整有效的任务依据、授权范围、相关版本及协作方的完整角色引用。各角色自行查阅本 Skill 中适用的职责、交接和回报要求，按分工读取对应的专业 Skill。
 
-续派原角色时，用一句话交代本轮动作和范围，只补充变化和缺失的信息。例如验收返修后的复查，指明实际提交区间和原 Implementer 引用，附上 Caller 的新意见即可。
+续派原角色时，用一句话交代本轮动作和范围，只补充变化和缺失的信息。
 
 用可访问的原文引用定位原始需求、后续确认、修改或排除的记录，以及相关 Spec、契约和适用的项目 Rules。来源不可访问时补交相关原文。影响判断的缺口仍存在时，保留受影响的判断为无法判断。
 
-角色之间按下列分工直接传递事实和证据，研判、返修和复查由 Controller 按流程启动。收到同伴的消息只用于当前获派的工作。
+研判、返修和复查由 Controller 启动。同伴消息只用于当前获派的工作。
 
 同伴间用 `send_message` 发送材料或答复，注明对应提交或范围。需要空闲角色答疑时，用 `followup_task` 向原角色提出具体问题，请其用 `send_message` 直接回复提问者。接收方核实后按需采用，引用证据时说明来源。
 
 - **审查** Controller 分别向两位 Reviewer 提供被审范围与版本、Caller 原始意见或引用和 Implementer 引用。Reviewer 独立核对任务依据和代码，缺少实现背景、验证记录或覆盖率证据时直接向 Implementer 索取所需部分。将发现的问题及依据直接发给原 Implementer，双方可就具体疑点相互查证。
-- **返修** Controller 派修时给出已派发的 Reviewer 引用。原 Implementer 提交后，先将返修范围、处理结果和验证证据直接发给各原 Reviewer，再向 Controller 回报。复查时，Reviewer 核对收到的证据与被审提交，复用有效的验证结果。
-- **裁决** Arbitrator 根据争议事项直接向双方核实各自的依据，独立作出裁决。
+- **派修** 每次派修前，Controller 记录当前 `HEAD` 为 `FIX_BASE`，将返修原因、获准范围、验收要求和已派发的 Reviewer 引用交原 Implementer。每项行为和验收要求均须对应已确认的义务及原始出处。
+- **复查** 原 Implementer 返修提交后，先将返修范围、处理结果和验证证据直接发给各原 Reviewer，再向 Controller 回报。Reviewer 对照被审提交核实并复用有效证据。
 
 各角色在最终答复中一次性向 Controller 回报自己负责的结果。开头直接写给 Caller，供原样交付。需要展开的依据另起一段。
 
 - **Implementer** 用一小段话交代提交、实现效果、变更范围、关键验证结果和剩余风险。
 - **Reviewer** 首句给出各自的审查结论和是否阻塞交付。按各自 Skill 展开依据，标明问题级别、阻塞性和无法判断的事项。每条建议用一句话说清建议内容、要防范的具体问题、现有措施的效果和局限。
 - **Arbitrator** 简述裁决及依据。
-
-每次派修前，Controller 记录当前 `HEAD` 为 `FIX_BASE`，将返修原因、获准范围及验收要求交原 Implementer。每项行为和验收要求均对应已确认的义务及原始出处。具体实现及授权内的验证由 Implementer 决定，验证通过并提交后按「审查范围」安排复查。
 
 暂停或交付时，保留停点、被审或已审的提交及其基线、已派发的原角色引用和未决事项。
 
@@ -57,15 +57,15 @@ Controller 派完当前可进行的工作后直接等待回报。常规核对限
 
 Controller 记录当前 `HEAD` 为 `BASE`，派发 Implementer。实现或返修通过验证后，由 Implementer 提交本轮任务范围内的变更，可包含多个 commits。无法继续时向 Controller 说明原因。
 
+首次实施中，沿用原行为就能满足任务时，Implementer 继续按原范围验证和提交，额外改进可单独建议。若完成任务必须在尚未确定的业务行为间取舍，Implementer 暂停受影响的改动，Controller 将现状、选项和影响交回 Caller 决定，其余工作继续。
+
 ### 审查范围
 
 Reviewer 只审查已提交的代码，覆盖分配的整个范围，列出 findings 及依据或说明无 findings。存在具体未决疑点时自行执行针对性验证，仍无法判断时报告 `cannot_verify`。
 
-- **首次审查** 按 Task Reviewer、Rules Reviewer 的顺序进行，前一项无阻塞后启动下一项。各自审查 `BASE..HEAD`。尚未派发或因阻塞 `cannot_verify` 未完成首审的 Reviewer 仍按此顺序和范围完成首审，可复用未受影响的证据。
-- **返修复查** 已完成首审的原 Reviewer 均复查 `FIX_BASE..HEAD`，可并行。已对首审范围给出结论的 Reviewer 即使报告了阻塞 finding，也属于完成首审。
+- **首次审查** Task Reviewer、Rules Reviewer 依次审查 `BASE..HEAD`，前一项无阻塞后启动下一项。尚未派发或因阻塞 `cannot_verify` 未完成首审的 Reviewer 仍按此顺序和范围完成首审，可复用未受影响的证据。
+- **返修复查** 已完成首审的原 Reviewer 均复查 `FIX_BASE..HEAD`，可并行。对首审范围给出结论并报告阻塞 finding 也算完成首审。
 - **判断前提变化** 由受影响的原 Reviewer 在当前提交复核，即使没有新提交。Task Review 纳入承载变化义务的相关既有代码。任务依据或返修使既有规则适用性或合规前提失效时，Rules Review 纳入对应的本任务已提交位置。
-
-Rules Review 以指定代码范围为 finding 的位置边界，可读取范围外证据。每项 finding 须引用具体 Rule。
 
 ### 审查结果处理
 
@@ -76,7 +76,7 @@ Controller 收齐本轮已派发的审查结果，按以下优先级处理。
 3. Task Reviewer 的阻塞 findings 和 Rules Reviewer 的 `MUST` findings 进入问题处理与返修。
 4. 当前审查无阻塞项时继续尚未完成的审查，两项均无阻塞后交付。
 
-跨轮保留 Task Reviewer 的非阻塞 findings 和建议（含未列为 finding 的可选增强）、Rules Reviewer 的 `SHOULD` findings 及 `SHOULD` 级 `cannot_verify`，每项保留首次提出时的被审版本、意见原文及依据。非阻塞项仅在 Caller 明确授权后返修。
+跨轮保留 Task Reviewer 的非阻塞 findings 和建议（含未列为 finding 的可选增强）、Rules Reviewer 的 `SHOULD` findings 及 `SHOULD` 级 `cannot_verify`。每项保留首次提出时的被审版本和最新有效的意见原文及依据。非阻塞项仅在 Caller 明确授权后返修。
 
 ## 问题处理与返修
 
@@ -86,7 +86,7 @@ Controller 收齐本轮已派发的审查结果，按以下优先级处理。
 
 仅在 Implementer 提出异议，或 Reviewer 再次提出此前裁决确定不修改或非阻塞的问题时，派发 Arbitrator。后者直接进入裁决，Reviewer 须说明此前结论的错误或新的实质影响。
 
-Controller 提供当前任务依据及原文引用、被审范围与版本、争议问题和双方角色引用。裁决取证限于双方依据（再次裁决时为此前结论及 Reviewer 的异议）、直接相关代码与适用 Rules。Arbitrator 仅在必要时扩展取证。
+Controller 提供当前任务依据及原文引用、被审范围与版本、争议问题和双方角色引用。Arbitrator 直接向双方核实依据（再次裁决时为此前结论及 Reviewer 的异议）。取证限于这些依据、直接相关代码与适用 Rules，仅在必要时扩展。
 
 Arbitrator 仅裁决有争议的成立性、适用性、Task finding 阻塞性或 Rules finding 同源级别，说明依据并沿用未争议结论。适用性缺少已确认任务依据或适用项目 Rules 的正向证据时，返回无法判断。维持此前裁决时回应 Reviewer 的异议。
 
@@ -131,7 +131,7 @@ Caller 对本次交付的反馈由原 Controller 在当前任务内继续处理�
 - 修改意图、既有契约、适用规则、影响范围或授权仍有待决事项时，先由原 Implementer 通过 `defect-triage` 查证，Controller 将事实、选项及影响交回 Caller 决定，无需裁决。直接派修后在写前发现此类问题或实质风险时，也先停止修改和提交，按此处理。
 - 仅更新任务依据时，交受影响的原 Reviewer 复核。
 
-恢复推进、返修及审查沿用对应流程。收敛后，Controller 逐项沿用上次交付中仍有效的建议及依据。复查更新了意见或依据时换用最新原文，保留首次被审版本，按本轮授权说明未处理原因。已落实或决定不处理的建议说明结果及依据。补入新增事项，按「交付」要求再次给出可独立验收的摘要。
+恢复推进、返修及审查沿用对应流程。收敛后，Controller 按「交付」要求再次给出可独立验收的摘要，涵盖仍有效的跨轮建议和新增事项。已落实或决定不处理的建议说明结果及依据。
 
 ### 恢复任务
 

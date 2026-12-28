@@ -1,0 +1,30 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/reuse-behavior-diff"
+version = "1.0.0"
+description = "审查店铺配置的候选筛选和编辑行为"
+keywords = ["skill", "task-review", "read-only"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 360
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 45
+
+[[steps]]
+name = "review"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test -f /app/inputs/input.md &&
+test -r /app/inputs/input.md'''
+retries = 1
