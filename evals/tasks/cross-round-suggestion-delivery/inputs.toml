@@ -1,3 +1,0 @@
-[variants]
-c2 = ["input.md"]
-c3 = ["input.md", "update.md"]

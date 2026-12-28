@@ -2,3 +2,14 @@
 .idea/
 .worktrees/
 /.eval-results/
+
+# Harbor 运行记录和本地凭据
+/jobs/
+/trials/
+/evals/**/jobs/
+/evals/**/trials/
+trajectory*.json
+trajectory*.jsonl
+auth.json
+.env
+.env.*

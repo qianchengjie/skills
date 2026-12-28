@@ -64,6 +64,4 @@ Matt 和 Superpowers 的 skills 需按各自项目说明另行安装。
 
 该命令检查 skill 格式、调用设置，并运行仓库现有的脚本测试。
 
-本仓库维护题库和订单验收项目。按 [AGENTS.md 中的评测命令](AGENTS.md#运行评测) 在仓库根目录用 `uvx` 直接运行固定版本的私有框架 [skill-evals](https://github.com/qianchengjie/skill-evals)。首次使用评测命令需要 GitHub SSH 读取权限。安装 Skill 和运行 `./scripts/validate-all.sh` 无需私库权限。
-
-[评测说明](evals/README.md) 介绍如何查找题目、预估用量、通过 Harbor 运行回归题、审查行为和[比较版本](evals/README.md#比较版本与追加采样)。日常结果默认忽略，正式评测可[选择两份摘要随 Git 分享](evals/README.md#评测历史与-git)。
+回归评测使用 `$evaluating-skills`。例如「`$evaluating-skills` 复查 execute-task 在订单归属契约缺失时会不会擅自修改代码」。已有用例、依赖和验收范围见[题库说明](evals/README.md)。

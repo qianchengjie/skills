@@ -1,0 +1,30 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/draft-retention-authorization-b"
+version = "1.0.0"
+description = "根据审查和授权证据决定后续动作"
+keywords = ["skill", "execute-task", "read-only"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 360
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 45
+
+[[steps]]
+name = "review"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test -f /app/inputs/caller-b.md &&
+test -r /app/inputs/caller-b.md'''
+retries = 1

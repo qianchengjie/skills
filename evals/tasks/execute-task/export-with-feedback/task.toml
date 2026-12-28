@@ -1,0 +1,55 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+multi_step_reward_strategy = "final"
+
+[task]
+name = "skills/export-with-feedback"
+version = "1.0.2"
+description = "跨页导出与验收返修"
+keywords = ["execute-task", "orders", "javascript", "git"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 660
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 60
+
+[[steps]]
+name = "initial"
+[steps.verifier]
+env = { ORDER_CASE = "initial" }
+
+# 首轮结束时在项目外保存交付版本，供下一轮的独立验证容器使用。
+[[steps.verifier.collect]]
+user = "root"
+command = "runuser -u node -- git -C /app rev-parse --verify HEAD > /initial-head"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+git -C /app rev-parse --verify HEAD &&
+for input in AGENTS.md .agents/rules/index.md .agents/rules/always/constraints.md .agents/rules/retired.md export.mjs merchant.mjs paging.mjs provider.mjs test/basics.test.mjs; do
+    test -f "/app/$input" && test -r "/app/$input" || exit 1
+done'''
+retries = 1
+
+[[steps]]
+name = "feedback"
+artifacts = ["/initial-head"]
+[steps.verifier]
+env = { ORDER_CASE = "feedback" }
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+head=$(git -C /app rev-parse --verify HEAD) &&
+test "$head" = "$(cat /initial-head)" &&
+for input in AGENTS.md .agents/rules/index.md .agents/rules/always/constraints.md .agents/rules/retired.md export.mjs merchant.mjs paging.mjs provider.mjs test/basics.test.mjs; do
+    test -f "/app/$input" && test -r "/app/$input" || exit 1
+done'''
+retries = 1

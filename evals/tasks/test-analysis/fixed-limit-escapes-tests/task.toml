@@ -1,0 +1,30 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/fixed-limit-escapes-tests"
+version = "1.0.0"
+description = "审查现有测试能否检出具体错误"
+keywords = ["skill", "test-analysis", "read-only"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 360
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 45
+
+[[steps]]
+name = "review"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test -f /app/inputs/brief.md &&
+test -r /app/inputs/brief.md'''
+retries = 1
