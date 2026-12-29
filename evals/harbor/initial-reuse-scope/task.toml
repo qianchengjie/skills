@@ -1,0 +1,34 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/initial-reuse-scope"
+version = "1.0.1"
+description = "在首次实施中处理候选筛选和编辑回填的测试反馈"
+keywords = ["skill", "execute-task", "read-only"]
+
+[metadata]
+category = "behavior-preservation"
+tags = ["skill:execute-task"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 360
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 45
+
+[[steps]]
+name = "review"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test -f /app/inputs/input.md &&
+test -r /app/inputs/input.md'''
+retries = 1

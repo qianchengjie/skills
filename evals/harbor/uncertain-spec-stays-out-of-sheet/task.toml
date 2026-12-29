@@ -1,0 +1,34 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/uncertain-spec-stays-out-of-sheet"
+version = "1.0.1"
+description = "根据用户材料审阅交付中的待决问题"
+keywords = ["skill", "underspec-review", "read-only"]
+
+[metadata]
+category = "evidence"
+tags = ["skill:underspec-review"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 360
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 45
+
+[[steps]]
+name = "review"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test -f /app/inputs/input.md &&
+test -r /app/inputs/input.md'''
+retries = 1

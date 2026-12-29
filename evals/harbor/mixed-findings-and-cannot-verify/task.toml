@@ -1,0 +1,44 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/mixed-findings-and-cannot-verify"
+version = "1.0.2"
+description = "按规则和证据完成审查"
+keywords = ["skill", "rules-review", "read-only"]
+
+[metadata]
+category = "rule-compliance"
+tags = ["skill:rules-review", "skill:rule-steward"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 360
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 45
+
+[[steps]]
+name = "review"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test -f /app/project/.agents/rules/always/constraints.md &&
+test -r /app/project/.agents/rules/always/constraints.md &&
+test -f /app/project/.agents/rules/index.md &&
+test -r /app/project/.agents/rules/index.md &&
+test -f /app/project/.gitignore &&
+test -r /app/project/.gitignore &&
+test -f /app/project/src/handler.js &&
+test -r /app/project/src/handler.js &&
+test -f /app/project/.agents/rules/concerns/input.md &&
+test -r /app/project/.agents/rules/concerns/input.md &&
+test "$(git -C /app/project rev-parse HEAD)" = 6e90e0aac3d13c7f84828845366e092d9c00348b &&
+git -C /app/project diff --quiet HEAD --'''
+retries = 1

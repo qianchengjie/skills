@@ -64,4 +64,4 @@ Matt 和 Superpowers 的 skills 需按各自项目说明另行安装。
 
 该命令检查 skill 格式、调用设置，并运行仓库现有的脚本测试。
 
-回归评测使用 `$evaluating-skills`。例如「`$evaluating-skills` 复查 execute-task 在订单归属契约缺失时会不会擅自修改代码」。已有用例、依赖和验收范围见[题库说明](evals/README.md)。
+Agent 行为回归评测使用单独安装的 [`$evaluating-agent-behavior`](https://github.com/qianchengjie/skill-evals)。例如「`$evaluating-agent-behavior` 复查 execute-task 在订单归属契约缺失时会不会擅自修改代码」。已有用例、依赖和验收范围见[题库说明](evals/README.md)。

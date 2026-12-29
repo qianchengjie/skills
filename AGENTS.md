@@ -22,7 +22,7 @@
 
 ### 运行评测
 
-评测已有 Skill、比较版本、复查结果或保存回归用例时，调用 `$evaluating-skills`，按[本仓题库说明](evals/README.md)选题和注入依赖。长期复跑的题面、材料、判据和题内验收保存在 `evals/tasks/<Skill>/<题名>/`。运行快照、原始 Job、轨迹和凭据留在仓库外。
+验证 Agent 行为、比较版本、确定复跑范围、复查结果或保存回归用例时，调用 `$evaluating-agent-behavior`，按[本仓题库说明](evals/README.md)选题和注入依赖。长期复跑的题面、材料、判据和题内验收保存在 `evals/harbor/<题名>/`。运行快照、原始 Job、轨迹和凭据留在仓库外。
 
 ### 行为验证
 
