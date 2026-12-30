@@ -51,7 +51,7 @@ namespace 登记、规则 ID 和正文以 `.agents/rules/` 为准。项目规则
 
 ## 脚本入口
 
-默认从当前目录读取，可用 `--root <path>` 指定目标仓库。目录查询与按 ID 查询互斥。以下以 `CORE-001` 为例，其他参数组合见 `--help`。
+`get-rules.mjs` 默认从当前 Git 工作区根目录读取，非 Git 项目使用当前目录。可用 `--root <path>` 指定工作区读取目录，指定 `--commit` 时从目标 Git 仓库根目录读取该提交。目录查询与按 ID 查询互斥。以下以 `CORE-001` 为例，其他参数组合见 `--help`。
 
 ```bash
 node skills/rule-steward/scripts/get-rules.mjs --catalog

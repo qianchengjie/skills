@@ -10,7 +10,6 @@ import process from "node:process";
 const ID_RE = /^[A-Z][A-Z0-9]*-[0-9]{3}$/;
 const NS_RE = /^[A-Z][A-Z0-9]*$/;
 const GIT_OID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const RULE_HEADING_RE = /^###\s+([A-Z][A-Z0-9]*-[0-9]{3})\s+(.+?)\s*$/;
 const RULE_LEVELS = new Set(["MUST", "SHOULD"]);
 const INDEX_PATH = ".agents/rules/index.md";
 const RETIRED_PATH = ".agents/rules/retired.md";
@@ -39,7 +38,7 @@ function writeStdout(output) {
 }
 
 function parseArgs(argv) {
-  let root = process.cwd();
+  let root = null;
   let commit = null;
   let catalog = false;
   let optionalSource = false;
@@ -88,9 +87,27 @@ function git(root, args, options = {}) {
   return execFileSync("git", ["-C", root, ...args], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
     ...options,
   });
+}
+
+function resolveRoot(requestedRoot, commit) {
+  if (requestedRoot !== null && commit === null) return requestedRoot;
+  const start = requestedRoot ?? process.cwd();
+  let topLevel;
+  try {
+    topLevel = git(start, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
+  } catch {
+    if (commit !== null) fail(`Not a Git repository: ${start}`);
+    // A failed Git lookup inside a worktree cannot establish that rules are absent.
+    for (let dir = start; ; dir = path.dirname(dir)) {
+      if (existsSync(path.join(dir, ".git"))) fail(`Cannot inspect Git repository: ${dir}`);
+      if (dir === path.dirname(dir)) return start;
+    }
+  }
+  return realpathSync(topLevel);
 }
 
 function resolveCommit(root, commit) {
@@ -119,19 +136,13 @@ function createReader(root, requestedCommit) {
     };
   }
 
-  let repositoryRoot;
-  try {
-    repositoryRoot = realpathSync(git(root, ["rev-parse", "--show-toplevel"]).trim());
-  } catch {
-    fail(`Not a Git repository: ${root}`);
-  }
-  const commit = resolveCommit(repositoryRoot, requestedCommit);
+  const commit = resolveCommit(root, requestedCommit);
   return {
     source: { kind: "commit", commit },
-    root: repositoryRoot,
+    root,
     exists(repoPath) {
       try {
-        git(repositoryRoot, ["cat-file", "-e", `${commit}:${repoPath}`], { stdio: ["ignore", "ignore", "ignore"] });
+        git(root, ["cat-file", "-e", `${commit}:${repoPath}`], { stdio: ["ignore", "ignore", "ignore"] });
         return true;
       } catch {
         return false;
@@ -139,7 +150,7 @@ function createReader(root, requestedCommit) {
     },
     async read(repoPath) {
       try {
-        return git(repositoryRoot, ["show", `${commit}:${repoPath}`]);
+        return git(root, ["show", `${commit}:${repoPath}`]);
       } catch {
         throw new Error(`Missing file at commit ${commit}: ${repoPath}`);
       }
@@ -212,12 +223,30 @@ function ruleRepoPath(file) {
   return `.agents/rules/${file}`;
 }
 
+// Keep line positions aligned so a lookup returns the original examples with the rule.
+function markdownLines(content, file) {
+  const lines = content.split(/\r?\n/);
+  let fence = null;
+  const structure = lines.map((line) => {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = null;
+      return "";
+    }
+    if (!marker || (marker[1][0] === "`" && marker[2].includes("`"))) return line;
+    fence = marker[1];
+    return "";
+  });
+  if (fence) fail(`Unclosed code fence in ${file}`);
+  return { lines, structure };
+}
+
 async function parseIndex(reader) {
   if (!reader.exists(INDEX_PATH)) {
     fail(`Missing rules index: ${path.join(reader.root, ".agents/rules/index.md")}`);
   }
   const content = await reader.read(INDEX_PATH);
-  const lines = content.split(/\r?\n/);
+  const { structure: lines } = markdownLines(content, INDEX_PATH);
   const start = lines.findIndex((line) => line.trim() === "## Namespaces");
   if (start === -1) fail("Missing ## Namespaces table in .agents/rules/index.md");
 
@@ -283,59 +312,76 @@ function splitRuleId(id) {
   return id.slice(0, id.indexOf("-"));
 }
 
-function parseField(markdown, fieldName) {
-  const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = markdown.match(new RegExp(`^- ${escaped}：(.+)$`, "m"));
-  return match?.[1]?.trim() ?? null;
+function ruleBlocks(content, file) {
+  const { lines, structure } = markdownLines(content, file);
+  const field = file === RETIRED_PATH ? /^- (?:替代|原因)：/ : /^- (?:级别|生效条件|规则)：/;
+  const headings = [];
+  for (const [index, line] of structure.entries()) {
+    const heading = line.trimEnd().match(/^###\s+(\S+)(?:\s+(.+))?$/);
+    if (!heading) {
+      if (!headings.length && field.test(line)) {
+        fail(`Rule field without a valid heading in ${file}:${index + 1}`);
+      }
+      continue;
+    }
+    const [, id, title] = heading;
+    if (!ID_RE.test(id)) {
+      if (/^(?:[A-Z][A-Z0-9]*-|[A-Za-z][A-Za-z0-9_]*-\d)/.test(id)) {
+        fail(`Invalid rule ID: ${id} in ${file}:${index + 1}`);
+      }
+      continue;
+    }
+    headings.push({ id, title, index });
+  }
+  return headings.map(({ id, title, index }, i) => {
+    const end = headings[i + 1]?.index ?? lines.length;
+    return { id, title, lines: lines.slice(index, end), structure: structure.slice(index, end) };
+  });
 }
 
-function parseRuleBody(markdown) {
-  const lines = markdown.split(/\r?\n/);
-  const prefix = "- 规则：";
-  const start = lines.findIndex((line) => line.startsWith(prefix));
-  if (start === -1) return null;
-  const body = [lines[start].slice(prefix.length)];
-  for (let i = start + 1; i < lines.length; i += 1) {
-    if (lines[i].trim() && !/^[ \t]/.test(lines[i])) break;
-    body.push(lines[i]);
+function parseField({ id, lines, structure }, fieldName) {
+  const prefix = `- ${fieldName}：`;
+  let start = -1;
+  for (const [index, line] of structure.entries()) {
+    if (!line.startsWith(prefix)) continue;
+    if (start !== -1) fail(`Duplicate ${fieldName} field for rule: ${id}`);
+    start = index;
   }
-  return body.join("\n").trim();
+  if (start === -1) return null;
+  const value = [lines[start].slice(prefix.length)];
+  if (fieldName === "规则") {
+    for (let i = start + 1; i < lines.length; i += 1) {
+      if (lines[i].trim() && !/^[ \t]/.test(lines[i])) break;
+      value.push(lines[i]);
+    }
+  }
+  return value.join("\n").trim();
 }
 
 function parseActiveRuleFile(content, registration) {
-  const lines = content.split(/\r?\n/);
-  const headingIndexes = [];
-  lines.forEach((line, index) => {
-    const match = line.match(RULE_HEADING_RE);
-    if (match) headingIndexes.push({ index, match });
-  });
-
-  const rules = [];
-  headingIndexes.forEach(({ index, match }, headingIndex) => {
-    const id = match[1];
+  return ruleBlocks(content, registration.repoPath).map((block) => {
+    const { id, title } = block;
+    if (!title) fail(`Missing title for active rule: ${id}`);
     if (splitRuleId(id) !== registration.namespace) {
       fail(`Active rule ${id} does not match namespace ${registration.namespace}`);
     }
-    const end = headingIndexes[headingIndex + 1]?.index ?? lines.length;
-    const markdown = lines.slice(index, end).join("\n").trimEnd();
-    const ruleLevel = parseField(markdown, "级别");
-    const appliesTo = parseField(markdown, "生效条件");
-    const ruleText = parseRuleBody(markdown);
+    const ruleLevel = parseField(block, "级别");
+    const appliesTo = parseField(block, "生效条件");
+    const ruleText = parseField(block, "规则");
     if (!ruleLevel) fail(`Missing 级别 field for active rule: ${id}`);
     if (!RULE_LEVELS.has(ruleLevel)) fail(`Invalid rule level for ${id}: ${ruleLevel}`);
     if (!appliesTo) fail(`Missing 生效条件 field for active rule: ${id}`);
     if (!ruleText) fail(`Missing 规则 field for active rule: ${id}`);
-    rules.push({
+    return {
       id,
-      title: match[2].trim(),
+      title,
       ruleLevel,
       appliesTo,
-      markdown,
+      markdown: block.lines.join("\n").trimEnd(),
       sourceFile: registration.repoPath,
       trigger: registration.trigger,
-    });
+    };
   });
-  return rules;
 }
 
 async function parseActiveRules(reader, namespaces) {
@@ -361,54 +407,30 @@ function normalizeReplacement(value) {
     .filter(Boolean);
 }
 
-async function parseRetiredRuleIds(reader, namespaces) {
-  const retiredIds = new Set();
-  if (!reader.exists(RETIRED_PATH)) return retiredIds;
-  const content = await reader.read(RETIRED_PATH);
-
-  for (const line of content.split(/\r?\n/)) {
-    const match = line.match(RULE_HEADING_RE);
-    if (!match) continue;
-    const id = match[1];
-    const namespace = splitRuleId(id);
-    if (!namespaces.has(namespace)) fail(`Retired rule namespace is not registered: ${id}`);
-    if (retiredIds.has(id)) fail(`Duplicate retired rule ID: ${id}`);
-    retiredIds.add(id);
-  }
-  return retiredIds;
-}
-
-async function parseRetiredRules(reader, namespaces) {
+async function parseRetiredRules(reader, namespaces, { idsOnly }) {
   const retired = new Map();
   if (!reader.exists(RETIRED_PATH)) return retired;
   const content = await reader.read(RETIRED_PATH);
-  const lines = content.split(/\r?\n/);
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = lines[i].match(RULE_HEADING_RE);
-    if (!match) continue;
-    const id = match[1];
+  for (const block of ruleBlocks(content, RETIRED_PATH)) {
+    const { id, title } = block;
     const namespace = splitRuleId(id);
     if (!namespaces.has(namespace)) fail(`Retired rule namespace is not registered: ${id}`);
     if (retired.has(id)) fail(`Duplicate retired rule ID: ${id}`);
-
-    let end = lines.length;
-    for (let j = i + 1; j < lines.length; j += 1) {
-      if (RULE_HEADING_RE.test(lines[j])) {
-        end = j;
-        break;
-      }
+    if (idsOnly) {
+      retired.set(id, { id });
+      continue;
     }
-    const markdown = lines.slice(i, end).join("\n").trimEnd();
-    const replacementText = parseField(markdown, "替代");
-    const reason = parseField(markdown, "原因");
+    if (!title) fail(`Missing title for retired rule: ${id}`);
+    const replacementText = parseField(block, "替代");
+    const reason = parseField(block, "原因");
     if (!replacementText) fail(`Missing 替代 field for retired rule: ${id}`);
     if (!reason) fail(`Missing 原因 field for retired rule: ${id}`);
     const replacements = normalizeReplacement(replacementText);
     for (const replacement of replacements) {
       if (!ID_RE.test(replacement)) fail(`Invalid replacement ID for ${id}: ${replacement}`);
     }
-    retired.set(id, { id, title: match[2].trim(), replacements, reason });
+    retired.set(id, { id, title, replacements, reason });
   }
   return retired;
 }
@@ -440,10 +462,11 @@ if (argv.length === 1 && argv[0] === "--help") {
   process.exit(0);
 }
 
-const { root, commit, catalog, optionalSource, ids } = parseArgs(argv);
+const { root: requestedRoot, commit, catalog, optionalSource, ids } = parseArgs(argv);
 const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
 if (duplicate) fail(`Duplicate requested rule ID: ${duplicate}`);
 
+const root = resolveRoot(requestedRoot, commit);
 if (optionalSource && isWorkspaceRuleSourceAbsent(root)) {
   await writeStdout(`${JSON.stringify({ source: { kind: "absent" }, rules: [] }, null, 2)}\n`);
   process.exit(0);
@@ -452,10 +475,10 @@ if (optionalSource && isWorkspaceRuleSourceAbsent(root)) {
 const reader = createReader(root, commit);
 const { content: indexContent, namespaces } = await parseIndex(reader);
 const { active, files } = await parseActiveRules(reader, namespaces);
+const retired = await parseRetiredRules(reader, namespaces, { idsOnly: catalog });
+assertNoActiveRetiredConflict(active, retired);
 
 if (catalog) {
-  const retiredIds = await parseRetiredRuleIds(reader, namespaces);
-  assertNoActiveRetiredConflict(active, retiredIds);
   const output = {
     source: {
       ...reader.source,
@@ -479,8 +502,6 @@ if (catalog) {
   process.exit(0);
 }
 
-const retired = await parseRetiredRules(reader, namespaces);
-assertNoActiveRetiredConflict(active, retired);
 const outputs = [];
 for (const id of ids) {
   const namespace = splitRuleId(id);

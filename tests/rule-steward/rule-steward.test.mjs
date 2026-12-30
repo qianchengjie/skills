@@ -27,9 +27,9 @@ function hash(content) {
   return `sha256:${crypto.createHash("sha256").update(content).digest("hex")}`;
 }
 
-async function assertFails(args, pattern) {
+async function assertFails(args, pattern, options) {
   try {
-    await runNode(args);
+    await runNode(args, options);
   } catch (error) {
     assert.match(`${error.stderr}${error.stdout}`, pattern);
     return error;
@@ -102,6 +102,10 @@ assert.deepEqual(optionalEmptyCatalog.source.files.map((file) => file.path), [
   ".agents/rules/always/constraints.md",
 ]);
 assert.deepEqual(optionalEmptyCatalog.rules, []);
+assert.deepEqual(
+  JSON.parse((await runNode([getScript, "--catalog"], { cwd: root })).stdout),
+  optionalEmptyCatalog,
+);
 
 await assertFails([initScript, "--root", root], /Refusing to overwrite existing file/);
 await assertFails([getScript, "--root", root, "CORE-001"], /Rule not found: CORE-001/);
@@ -326,11 +330,13 @@ const multilineRule = `### TEST-001 修改测试时运行定向测试
   - 执行结果。
 `;
 const catalogTesting = `# Testing\n\n${multilineRule}`;
+const catalogCorePath = path.join(catalogRoot, ".agents/rules/always/constraints.md");
+const catalogIndexPath = path.join(catalogRoot, ".agents/rules/index.md");
 await mkdir(path.join(catalogRoot, ".agents/rules/always"), { recursive: true });
 await mkdir(path.join(catalogRoot, ".agents/rules/concerns"), { recursive: true });
 await mkdir(path.join(catalogRoot, ".agents/rules/domain"), { recursive: true });
-await writeFile(path.join(catalogRoot, ".agents/rules/index.md"), catalogIndex);
-await writeFile(path.join(catalogRoot, ".agents/rules/always/constraints.md"), catalogCore);
+await writeFile(catalogIndexPath, catalogIndex);
+await writeFile(catalogCorePath, catalogCore);
 await writeFile(path.join(catalogRoot, ".agents/rules/concerns/testing.md"), catalogTesting);
 await writeFile(path.join(catalogRoot, ".agents/rules/domain/empty.md"), "");
 
@@ -387,6 +393,55 @@ assert.deepEqual(workspaceCatalog, {
 });
 
 const catalogRetiredPath = path.join(catalogRoot, ".agents/rules/retired.md");
+// Fenced examples must not supply a namespace table, rule heading or field.
+await writeFile(catalogIndexPath, `~~~md\n${catalogIndex.replace("CORE", "OLD")}~~~\n${catalogIndex}`);
+const fencedRule = `\`\`\`md\n${legacyRule}\`\`\`\n`;
+const exampleOnly = `### 格式说明\n\n${fencedRule}`;
+await writeFile(catalogCorePath, exampleOnly);
+const exampleCatalog = JSON.parse((await runNode([
+  getScript, "--root", catalogRoot, "--catalog", "--optional-source",
+])).stdout);
+assert.deepEqual(exampleCatalog.rules.map((rule) => rule.ruleRef), ["TEST-001"]);
+await assertFails([getScript, "--root", catalogRoot, "CORE-001"], /Rule not found/);
+await writeFile(catalogIndexPath, catalogIndex);
+
+await writeFile(catalogCorePath, legacyRule.replace("CORE-001", "CORE-01"));
+const malformedOptional = await assertFails(
+  [getScript, "--root", catalogRoot, "--catalog", "--optional-source"], /Invalid rule ID: CORE-01/,
+);
+assert.equal(malformedOptional.stdout, "");
+
+const ruleWithExample = `${legacyRule}
+  ~~~~md
+~~~
+- 级别：SHOULD
+${legacyRule}  ~~~~
+`;
+await writeFile(catalogCorePath, ruleWithExample);
+await writeFile(catalogRetiredPath, `${fencedRule}
+### CORE-003 旧规则
+
+- 替代：CORE-001
+- 原因：合并
+`);
+const withExamples = JSON.parse((await runNode([getScript, "--root", catalogRoot, "--catalog"])).stdout);
+assert.deepEqual(withExamples.rules.map((rule) => rule.ruleRef), ["CORE-001", "TEST-001"]);
+assert.equal(withExamples.rules[0].ruleLevel, "MUST");
+assert.equal((await runNode([getScript, "--root", catalogRoot, "CORE-001"])).stdout, ruleWithExample);
+assert.match((await runNode([getScript, "--root", catalogRoot, "CORE-003"])).stdout, /DEPRECATED/);
+await writeFile(catalogCorePath, catalogCore);
+await writeFile(catalogRetiredPath, "### CORE-003 旧规则\n- 替代：无\n- 原因：合并\n- 原因：取消\n");
+assert.deepEqual(JSON.parse((await runNode([getScript, "--root", catalogRoot, "--catalog"])).stdout), workspaceCatalog);
+const duplicateReason = await assertFails(
+  [getScript, "--root", catalogRoot, "CORE-003"], /Duplicate 原因 field.*CORE-003/,
+);
+assert.equal(duplicateReason.stdout, "");
+await writeFile(catalogRetiredPath, "### CORE-03 旧规则\n");
+for (const query of [["--catalog"], ["CORE-001"]]) {
+  const failure = await assertFails([getScript, "--root", catalogRoot, ...query], /Invalid rule ID/);
+  assert.equal(failure.stdout, "");
+}
+
 await writeFile(
   catalogRetiredPath,
   `# Retired Rules
@@ -456,10 +511,7 @@ const tree = treeStdout.trim();
 const { stdout: blobStdout } = await runGit(catalogRoot, ["rev-parse", "HEAD:.agents/rules/index.md"]);
 const blob = blobStdout.trim();
 
-await writeFile(
-  path.join(catalogRoot, ".agents/rules/always/constraints.md"),
-  catalogCore.replace("先读约束", "脏工作区规则"),
-);
+await writeFile(catalogCorePath, catalogCore.replace("先读约束", "脏工作区规则"));
 const commitCatalog = JSON.parse((await runNode([
   getScript,
   "--root",
@@ -483,6 +535,36 @@ assert.equal((await runNode([
   getScript, "--root", catalogRoot, "--commit", commit, "TEST-001",
 ])).stdout, multilineRule);
 
+const nested = path.join(catalogRoot, "src", "feature");
+await mkdir(nested, { recursive: true });
+const fromNested = { cwd: nested };
+const nestedCatalog = JSON.parse((await runNode([
+  getScript, "--catalog", "--optional-source",
+], fromNested)).stdout);
+assert.deepEqual(nestedCatalog, JSON.parse((await runNode([
+  getScript, "--catalog",
+], { cwd: catalogRoot })).stdout));
+assert.match((await runNode([getScript, "CORE-001"], fromNested)).stdout, /脏工作区规则/);
+assert.deepEqual(JSON.parse((await runNode([
+  getScript, "--catalog", "--commit", commit,
+], fromNested)).stdout), commitCatalog);
+assert.match((await runNode([
+  getScript, "--commit", commit, "CORE-001",
+], fromNested)).stdout, /先读约束/);
+assert.deepEqual(JSON.parse((await runNode([
+  getScript, "--root", absentRoot, "--catalog", "--optional-source",
+], fromNested)).stdout), optionalAbsentCatalog);
+const unavailableGit = await assertFails(
+  [getScript, "--catalog", "--optional-source"], /Cannot inspect Git repository/,
+  { cwd: nested, env: { ...process.env, PATH: "" } },
+);
+assert.equal(unavailableGit.stdout, "");
+await runNode([initScript, "--root", nested]);
+assert.deepEqual(JSON.parse((await runNode([
+  getScript, "--root", nested, "--catalog",
+], fromNested)).stdout), optionalEmptyCatalog);
+assert.match((await runNode([getScript, "CORE-001"], fromNested)).stdout, /脏工作区规则/);
+
 for (const invalidCommit of [commit.slice(0, 12), tree, blob]) {
   const failure = await assertFails(
     [getScript, "--root", catalogRoot, "--catalog", "--commit", invalidCommit],
@@ -496,8 +578,48 @@ await assertFails(
   [getScript, "--root", catalogRoot, "--catalog", "--optional-source"],
   /Missing rules index/,
 );
+const missingFromNested = await assertFails(
+  [getScript, "--catalog", "--optional-source"], /Missing rules index/, fromNested,
+);
+assert.equal(missingFromNested.stdout, "");
 
 const invalidCatalogCases = [
+  {
+    name: "fields-without-heading",
+    index: catalogIndex,
+    core: legacyRule.replace("### CORE-001 不越界修改", ""),
+    pattern: /Rule field without a valid heading/,
+  },
+  {
+    name: "short-id",
+    index: catalogIndex,
+    core: legacyRule.replace("CORE-001", "CORE-01"),
+    pattern: /Invalid rule ID: CORE-01/,
+  },
+  {
+    name: "missing-title",
+    index: catalogIndex,
+    core: catalogCore.replace("CORE-001 先读约束", "CORE-001   "),
+    pattern: /Missing title.*CORE-001/,
+  },
+  ...["级别", "生效条件", "规则"].map((field) => ({
+    name: "duplicate-field",
+    index: catalogIndex,
+    core: legacyRule.replace("- 级别：MUST", `- ${field}：SHOULD\n- 级别：MUST`),
+    pattern: new RegExp(`Duplicate ${field} field.*CORE-001`),
+  })),
+  {
+    name: "example-cannot-supply-missing-field",
+    index: catalogIndex,
+    core: legacyRule.replace("- 级别：MUST", "\`\`\`md\n- 级别：MUST\n\`\`\`"),
+    pattern: /Missing 级别 field/,
+  },
+  {
+    name: "unclosed-fence",
+    index: catalogIndex,
+    core: `\`\`\`md\n${legacyRule}`,
+    pattern: /Unclosed code fence/,
+  },
   {
     name: "missing-field",
     index: catalogIndex,
