@@ -1,0 +1,39 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/maintain-tool-exports"
+version = "1.2.0"
+description = "根据一次工具函数的审查反馈调整项目规则"
+keywords = ["rule-steward", "typescript", "git"]
+
+[metadata]
+category = "ownership"
+tags = ["skill:rule-steward"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 660
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 60
+
+[[steps]]
+name = "update"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test "$(git -C /app branch --show-current)" = develop &&
+test "$(git -C /app rev-parse HEAD)" = "$(cat /baseline)" &&
+for input in .agents/rules/index.md .agents/rules/always/constraints.md .agents/rules/concerns/structure.md src/tools.ts src/tickets.ts; do
+    test -f "/app/$input" && test -r "/app/$input" || exit 1
+done &&
+test -w /app/.agents/rules/concerns/structure.md &&
+git -C /app diff --quiet HEAD --'''
+retries = 1
