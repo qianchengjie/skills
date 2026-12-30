@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { fail, git, resolveRoot } from "./cli.mjs";
 
 const ID_RE = /^[A-Z][A-Z0-9]*-[0-9]{3}$/;
 const NS_RE = /^[A-Z][A-Z0-9]*$/;
@@ -25,11 +25,6 @@ const USAGE = [
   "  Rule ID (commit):",
   "    get-rules.mjs [--root <path>] --commit <FULL-OID> <RULE-ID>...",
 ].join("\n");
-
-function fail(message) {
-  console.error(message);
-  process.exit(1);
-}
 
 function writeStdout(output) {
   return new Promise((resolve, reject) => {
@@ -81,33 +76,6 @@ function parseArgs(argv) {
   if (!catalog && ids.length === 0) fail(USAGE);
 
   return { root, commit, catalog, optionalSource, ids };
-}
-
-function git(root, args, options = {}) {
-  return execFileSync("git", ["-C", root, ...args], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
-    ...options,
-  });
-}
-
-function resolveRoot(requestedRoot, commit) {
-  if (requestedRoot !== null && commit === null) return requestedRoot;
-  const start = requestedRoot ?? process.cwd();
-  let topLevel;
-  try {
-    topLevel = git(start, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
-  } catch {
-    if (commit !== null) fail(`Not a Git repository: ${start}`);
-    // A failed Git lookup inside a worktree cannot establish that rules are absent.
-    for (let dir = start; ; dir = path.dirname(dir)) {
-      if (existsSync(path.join(dir, ".git"))) fail(`Cannot inspect Git repository: ${dir}`);
-      if (dir === path.dirname(dir)) return start;
-    }
-  }
-  return realpathSync(topLevel);
 }
 
 function resolveCommit(root, commit) {

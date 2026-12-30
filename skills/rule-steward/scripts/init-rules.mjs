@@ -4,14 +4,10 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-
-function fail(message) {
-  console.error(message);
-  process.exit(1);
-}
+import { fail, resolveRoot } from "./cli.mjs";
 
 function parseArgs(argv) {
-  let root = process.cwd();
+  let root = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--root") {
@@ -39,7 +35,8 @@ const AGENTS_ENTRY_SNIPPET = `建议加入 AGENTS.md 的入口片段：
 
 本脚本不会自动修改 AGENTS.md。`;
 
-const { root } = parseArgs(process.argv.slice(2));
+const { root: requestedRoot } = parseArgs(process.argv.slice(2));
+const root = resolveRoot(requestedRoot);
 const rulesRoot = path.join(root, ".agents", "rules");
 
 const files = [

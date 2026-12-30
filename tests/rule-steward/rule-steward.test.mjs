@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import crypto from "node:crypto";
 import os from "node:os";
@@ -11,6 +12,13 @@ const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const initScript = path.join(repoRoot, "skills/rule-steward/scripts/init-rules.mjs");
 const getScript = path.join(repoRoot, "skills/rule-steward/scripts/get-rules.mjs");
+
+const tempRoot = await mkdtemp(path.join(os.tmpdir(), "rule-steward-"));
+process.once("exit", () => rmSync(tempRoot, { recursive: true, force: true }));
+
+function createFixture(name) {
+  return mkdtemp(path.join(tempRoot, `${name}-`));
+}
 
 async function runNode(args, options = {}) {
   return execFileAsync(process.execPath, args, {
@@ -49,9 +57,9 @@ for (const form of [
   assert.ok(helpResult.stdout.includes(form), `帮助信息缺少读取形式：${form}`);
 }
 
-const root = await mkdtemp(path.join(os.tmpdir(), "rule-steward-"));
+const root = await createFixture("rules");
 
-const absentRoot = await mkdtemp(path.join(os.tmpdir(), "rule-steward-absent-"));
+const absentRoot = await createFixture("absent");
 await runGit(absentRoot, ["init", "-q"]);
 const optionalAbsentCatalog = JSON.parse((await runNode([
   getScript,
@@ -71,7 +79,7 @@ await assertFails(
   /--optional-source only supports workspace catalogs/,
 );
 
-const partialRoot = await mkdtemp(path.join(os.tmpdir(), "rule-steward-partial-"));
+const partialRoot = await createFixture("partial");
 await mkdir(path.join(partialRoot, ".agents/rules"), { recursive: true });
 await assertFails(
   [getScript, "--root", partialRoot, "--catalog", "--optional-source"],
@@ -111,6 +119,23 @@ assert.deepEqual(
 
 await assertFails([initScript, "--root", root], /Refusing to overwrite existing file/);
 await assertFails([getScript, "--root", root, "CORE-001"], /Rule not found: CORE-001/);
+
+// An unqualified init from a subdirectory must populate the store used by default lookups.
+const initRoot = await createFixture("init");
+await runGit(initRoot, ["init", "-q"]);
+const initSubdir = path.join(initRoot, "src");
+await mkdir(initSubdir);
+await runNode([initScript], { cwd: initSubdir });
+assert.deepEqual(JSON.parse((await runNode([
+  getScript, "--catalog", "--optional-source",
+], { cwd: initSubdir })).stdout), optionalEmptyCatalog);
+assert.deepEqual(JSON.parse((await runNode([
+  getScript, "--root", initRoot, "--catalog",
+])).stdout), optionalEmptyCatalog);
+assert.deepEqual(JSON.parse((await runNode([
+  getScript, "--root", initSubdir, "--catalog", "--optional-source",
+])).stdout), optionalAbsentCatalog);
+await assertFails([initScript], /Refusing to overwrite existing file/, { cwd: initSubdir });
 
 await writeFile(
   indexPath,
@@ -295,7 +320,7 @@ await writeFile(
 );
 await assertFails([getScript, "--root", root, "CORE-001"], /both active and retired/);
 
-const catalogRoot = await mkdtemp(path.join(os.tmpdir(), "rule-steward-catalog-"));
+const catalogRoot = await createFixture("catalog");
 const catalogIndex = `# Rules Index
 
 ## Namespaces
@@ -466,7 +491,7 @@ await assertFails(
 );
 await rm(catalogRetiredPath);
 
-const largeCatalogRoot = await mkdtemp(path.join(os.tmpdir(), "rule-steward-large-catalog-"));
+const largeCatalogRoot = await createFixture("large-catalog");
 const largeCatalogRuleCount = 300;
 const largeCatalogRules = Array.from({ length: largeCatalogRuleCount }, (_, index) => `### CORE-${String(index + 1).padStart(3, "0")} ${"大型目录中文标题".repeat(16)}
 
@@ -561,6 +586,9 @@ const unavailableGit = await assertFails(
   { cwd: nested, env: { ...process.env, PATH: "" } },
 );
 assert.equal(unavailableGit.stdout, "");
+await assertFails([initScript], /Cannot inspect Git repository/, {
+  cwd: nested, env: { ...process.env, PATH: "" },
+});
 await runNode([initScript, "--root", nested]);
 assert.deepEqual(JSON.parse((await runNode([
   getScript, "--root", nested, "--catalog",
@@ -676,7 +704,7 @@ const invalidCatalogCases = [
 ];
 
 for (const invalid of invalidCatalogCases) {
-  const invalidRoot = await mkdtemp(path.join(os.tmpdir(), `rule-steward-${invalid.name}-`));
+  const invalidRoot = await createFixture(invalid.name);
   await mkdir(path.join(invalidRoot, ".agents/rules/always"), { recursive: true });
   await mkdir(path.join(invalidRoot, ".agents/rules/concerns"), { recursive: true });
   await mkdir(path.join(invalidRoot, ".agents/rules/domain"), { recursive: true });
@@ -696,7 +724,7 @@ for (const invalid of invalidCatalogCases) {
   assert.equal(idFailure.stdout, "");
 }
 
-const conflictRoot = await mkdtemp(path.join(os.tmpdir(), "rule-steward-catalog-conflict-"));
+const conflictRoot = await createFixture("catalog-conflict");
 await mkdir(path.join(conflictRoot, ".agents/rules/always"), { recursive: true });
 await mkdir(path.join(conflictRoot, ".agents/rules/concerns"), { recursive: true });
 await mkdir(path.join(conflictRoot, ".agents/rules/domain"), { recursive: true });
