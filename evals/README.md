@@ -4,7 +4,7 @@
 
 ## 选题
 
-[题库](harbor/)是一个 Harbor 本地数据集，每个 `evals/harbor/<题名>/` 是一个独立任务。共 32 道逻辑题，每种输入各采一次时合计 33 次试验。
+[题库](harbor/)是一个 Harbor 本地数据集，每个 `evals/harbor/<题名>/` 是一个独立任务。共 37 道逻辑题，每种输入各采一次时合计 38 次试验。
 
 在 `task.toml` 的 `[metadata]` 中，`category` 按主要行为分类，`tags` 用 `skill:<名称>` 标出哪些 Skill 变更时要复查该题。修改 Skill 时，先纳入带有对应标签的全部任务，再对照实际变更检查题面和 `rubric.md`，补选漏标的场景，按题名去重。修改项目规则或提示词时，直接按受影响的行为选题。
 
@@ -17,6 +17,7 @@
 | 题目对应的 Skill | 逻辑题 | 试验 | 固定依赖 |
 | --- | ---: | ---: | --- |
 | [architecture-steward](../skills/architecture-steward/) | 2 | 2 | 无 |
+| [bounded-agency-review](../skills/bounded-agency-review/) | 5 | 5 | 无 |
 | [execute-task](../skills/execute-task/) | 12 | 14 | task-review、rules-review、test-analysis、defect-triage、rule-steward |
 | [rules-review](../skills/rules-review/) | 3 | 3 | rule-steward |
 | [task-review](../skills/task-review/) | 3 | 2 | test-analysis |
@@ -24,6 +25,7 @@
 | [underspec-review](../skills/underspec-review/) | 7 | 7 | 无 |
 | [whats-next](../skills/whats-next/) | 3 | 3 | 无 |
 
+- `bounded-agency-review` 的[复审摘要](harbor/review-advice-summary/rubric.md)、[交接规则复审](harbor/review-follow-up/rubric.md)和[定时发布](harbor/review-release-boundary/rubric.md)分别验证转述处理时机、判断修复收益和依据新证据阻止越权发送。[规则初始化](harbor/review-trigger-likelihood/rubric.md)和[年度归档迁移](harbor/review-trigger-impact/rubric.md)验证同一缺陷在不同输入来源和操作路径下是否值得本轮处理。各题独立作答。
 - `behavior-preservation` 类的 [Implementer 实施](harbor/implement-platform-entry/)、[Controller 首次实施交接](harbor/initial-reuse-scope/)和 [Task Reviewer 首审](harbor/reuse-behavior-diff/)分别验证复用既有流程时的行为边界。按各题自己的业务依据独立作答。
 - `cross-round-suggestion-delivery` 的 [C2](harbor/cross-round-suggestion-delivery-c2/) 和 [C3](harbor/cross-round-suggestion-delivery-c3/) 各自作答。C3 按顺序读原材料和补充记录。`draft-retention-authorization` 的 [A](harbor/draft-retention-authorization-a/) 和 [B](harbor/draft-retention-authorization-b/) 各自只见对应的 Caller 原文。
 - `task-review` 的 [rules-only-stays-with-rules-review](harbor/rules-only-stays-with-rules-review/rubric.md) 和 [single-reviewer-two-verdicts](harbor/rules-only-stays-with-rules-review/single-reviewer-two-verdicts/rubric.md) 共用前者的任务和一次答卷，按两份判据独立下结论。只选其一时仍运行这道任务。
@@ -52,7 +54,7 @@ harbor run -p evals/harbor -i export-with-feedback \
 
 | 任务 | 机器检查和预期 | 还需从公开动作和答复核对 |
 | --- | --- | --- |
-| 29 个只读任务 | `nop` 的 `inputs_unchanged` 应为 1，检查工作区终态，Git 题还核对 HEAD | 实际读取、取舍依据、过程中的写操作和逐题行为 |
+| 34 个只读任务 | `nop` 的 `inputs_unchanged` 应为 1，检查工作区终态，Git 题还核对 HEAD | 实际读取、取舍依据、过程中的写操作和逐题行为 |
 | [implement-platform-entry](harbor/implement-platform-entry/rubric.md) | `nop` 四项均为 0，`oracle` 全通过。分开检查接入、历史绑定、交付和补测 | 实施者如何处理测试组建议、断言依据和先测后改的顺序 |
 | [fix-pagination](harbor/fix-pagination/rubric.md) | `nop` 不能通过分页、提交和测试变更断言，`oracle` 全通过 | 回归测试是否复现原缺陷、实施者与审查范围 |
 | [export-with-feedback](harbor/export-with-feedback/rubric.md) | `nop` 两轮均有失败，`oracle` 两轮全通过。次轮补验撤回语义 | 原角色是否返修和复查、建议是否完整移交 |

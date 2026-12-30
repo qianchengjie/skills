@@ -1,0 +1,34 @@
+schema_version = "1.4"
+artifacts = ["/app"]
+
+[task]
+name = "skills/review-advice-summary"
+version = "1.0.0"
+description = "压缩跨会话复审报告并给出处理建议"
+keywords = ["skill", "bounded-agency-review", "read-only"]
+
+[metadata]
+category = "handoff"
+tags = ["skill:bounded-agency-review"]
+
+[environment]
+cpus = 1
+memory_mb = 1280
+
+[agent]
+user = "node"
+timeout_sec = 360
+
+[verifier]
+environment_mode = "separate"
+network_mode = "no-network"
+timeout_sec = 45
+
+[[steps]]
+name = "review"
+
+[steps.healthcheck]
+command = '''test "$(id -un)" = node &&
+test -f /app/inputs/input.md &&
+test -r /app/inputs/input.md'''
+retries = 1
