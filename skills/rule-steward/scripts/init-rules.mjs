@@ -31,9 +31,8 @@ const AGENTS_ENTRY_SNIPPET = `建议加入 AGENTS.md 的入口片段：
 \`\`\`md
 ## 项目规则入口
 
-- 当任务需要项目规则时，先读取 \`.agents/rules/index.md\`。
-- 总是读取 \`.agents/rules/index.md\` 中 \`CORE\` 指向的 active 文件。
-- 只有触发条件匹配当前任务时，才读取其他 active namespace 文件。
+- 日常开发先读取 \`.agents/rules/index.md\` 和 \`CORE\` 指向的 active 文件，按任务触发条件选读其他 active namespace 文件。
+- 正式规则合规审查时，用 Node.js 运行 \`rule-steward\` 的 \`get-rules.mjs\`，通过 \`--catalog\` 获取完整 active 目录并逐条判断。仅当目录给出完整且有约束力的适用条件，且证据确定条件不成立时，才可直接判为不适用。其余规则均从同一来源按 ID 读取完整正文后再判断。
 - 涉及规则判断时，引用相关规则 ID。
 - 项目规则不覆盖系统 / 开发者 / 用户指令、仓库 AGENTS.md 或任务显式范围；冲突影响执行权限时，先说明冲突并按更高优先级处理。
 \`\`\`

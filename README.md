@@ -62,6 +62,6 @@ Matt 和 Superpowers 的 skills 需按各自项目说明另行安装。
 ./scripts/validate-all.sh
 ```
 
-该命令检查 skill 格式、调用设置，并运行仓库现有的脚本测试。
+该命令检查 skill 格式、调用设置，并运行仓库现有的脚本测试。调用设置校验需要 Python 3 能导入 PyYAML。缺少解析器时，校验会报错退出。
 
 Agent 行为回归评测使用单独安装的 [`$evaluating-agent-behavior`](https://github.com/qianchengjie/skill-evals)。例如「`$evaluating-agent-behavior` 复查 execute-task 在订单归属契约缺失时会不会擅自修改代码」。已有用例、依赖和验收范围见[题库说明](evals/README.md)。

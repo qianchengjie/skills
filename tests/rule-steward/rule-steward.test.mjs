@@ -81,6 +81,8 @@ await assertFails(
 const initResult = await runNode([initScript, "--root", root]);
 assert.match(initResult.stdout, /Initialized rule store/);
 assert.match(initResult.stdout, /建议加入 AGENTS\.md 的入口片段/);
+assert.ok(initResult.stdout.includes(path.basename(getScript)));
+assert.ok(initResult.stdout.includes("--catalog"));
 assert.match(initResult.stdout, /涉及规则判断时，引用相关规则 ID/);
 assert.match(initResult.stdout, /项目规则不覆盖系统 \/ 开发者 \/ 用户指令/);
 assert.doesNotMatch(initResult.stdout, /如果未读取项目规则/);
