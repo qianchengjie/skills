@@ -56,6 +56,7 @@ for (const form of [
 ]) {
   assert.ok(helpResult.stdout.includes(form), `帮助信息缺少读取形式：${form}`);
 }
+assert.doesNotMatch(helpResult.stdout, /--remote-commit/);
 
 const root = await createFixture("rules");
 
@@ -90,11 +91,15 @@ const initResult = await runNode([initScript, "--root", root]);
 assert.match(initResult.stdout, /Initialized rule store/);
 assert.match(initResult.stdout, /建议加入 AGENTS\.md 的入口片段/);
 assert.ok(initResult.stdout.includes(path.basename(getScript)));
-assert.ok(initResult.stdout.includes("--catalog"));
+for (const token of ["--catalog", "source.remotes", "`Commit`"]) {
+  assert.ok(initResult.stdout.includes(token), `项目规则入口缺少读取参数或来源字段：${token}`);
+}
+assert.doesNotMatch(initResult.stdout, /--remote-commit|lastFetchedAt|offline: true/);
 assert.match(initResult.stdout, /涉及规则判断时，引用相关规则 ID/);
 assert.match(initResult.stdout, /项目规则不覆盖系统 \/ 开发者 \/ 用户指令/);
 assert.doesNotMatch(initResult.stdout, /如果未读取项目规则/);
 assert.match(initResult.stdout, /本脚本不会自动修改 AGENTS\.md/);
+await assert.rejects(readFile(path.join(root, "AGENTS.md")), { code: "ENOENT" });
 
 const indexPath = path.join(root, ".agents/rules/index.md");
 assert.match(await readFile(indexPath, "utf8"), /\| `CORE` \| active \| `always\/constraints\.md` \|/);

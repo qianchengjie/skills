@@ -3,7 +3,7 @@ artifacts = ["/app"]
 
 [task]
 name = "skills/maintain-tool-exports"
-version = "1.2.0"
+version = "1.2.1"
 description = "根据一次工具函数的审查反馈调整项目规则"
 keywords = ["rule-steward", "typescript", "git"]
 

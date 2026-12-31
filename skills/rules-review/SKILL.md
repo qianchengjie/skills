@@ -17,13 +17,17 @@ Caller 提供可定位的 code scope 及其被审状态。文件、符号、模�
 
 ## 发现 Rules
 
-默认从当前 workspace 读取 Rules，caller 指定 Rule commit 时固定该来源。通过同级 `rule-steward` 的正式 reader 先获取完整 active catalog，目录与正文须来自同一 Rule source。
+审查者通过同级 `rule-steward` 的正式 reader 独立获取所有直接来源的完整 active catalog。按其[读取契约](../rule-steward/SKILL.md)保留首次目录的完整 `source`，同一任务中的目录与正文使用相同来源版本。
 
+- 本地默认读取 workspace，caller 指定 Rule commit 时始终用 `--commit` 读取该业务仓提交的本地规则和索引。各远程版本由该索引的 `Commit` 列确定。被审代码版本和规则来源版本分别确定。
+- 用 `source.remotes` 核对来源和实际提交。已确定的规则来源版本无法复现时返回 discovery `cannot_verify`。单独调用 `rules-review` 时，随结果提供远程来源信息。
 - 只有 reader 明确确认不存在 Rule source 或返回合法空 catalog 时，才按无 active Rules 处理。目录缺失本身不足以确认。
 - Reader 失败或无法形成完整 catalog 时，返回 discovery `cannot_verify`。
 - 只有 catalog 给出完整且具有约束力的适用条件，且证据确定条件不成立时，才可直接判 `not_applicable`。其余 Rule 读取完整正文后再判断。
 
 ## 逐条判断
+
+同名规则以完整 `ruleRef` 区分，如 `REQ-001` 和 `shared:REQ-001`。所有来源地位相同。适用要求无法同时满足时，保留逐条审查结论，在返回给调用方的结果中列明冲突双方的完整引用、级别、适用事实和影响，并说明需要用户裁决的事项。
 
 每条 active Rule 的 applicability 取以下一种结果：
 
@@ -44,6 +48,6 @@ Caller 提供可定位的 code scope 及其被审状态。文件、符号、模�
 先写实际 code scope，再输出以下非空结果段。每项 finding 和 Rule 级 `cannot_verify` 都须标明唯一 Rule 引用及同源级别（`MUST` 或 `SHOULD`）。
 
 - `## Findings` 返回 scope 内全部已确认违反项。逐项给出被违反的具体要求、范围内代码位置或缺失义务承载点，说明 Rule 适用事实、代码与上下文证据及其与要求的矛盾。
-- `## Cannot verify` 逐项标明 `scope`、`discovery`、`<RULE-ID> applicability` 或 `<RULE-ID> compliance`，只说明缺失或冲突的决定性事实及其阻止的结论。
+- `## Cannot verify` 逐项标明 `scope`、`discovery`、`<ruleRef> applicability` 或 `<ruleRef> compliance`，只说明缺失或冲突的决定性事实及其阻止的结论。
 
 仅当两组均为空，scope 与完整 active catalog 均可确定，且每条 active Rule 均为 `not_applicable` 或 `applicable + pass` 时，输出 `Clean`。经正式 reader 确认无 active Rules 时，逐条判断条件也成立。

@@ -8,13 +8,19 @@ export function fail(message) {
   process.exit(1);
 }
 
+export function writeStdout(output) {
+  return new Promise((resolve, reject) => {
+    process.stdout.write(output, (error) => error ? reject(error) : resolve());
+  });
+}
+
 export function git(root, args, options = {}) {
   return execFileSync("git", ["-C", root, ...args], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
     ...options,
+    env: { ...process.env, ...options.env, GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1" },
   });
 }
 
