@@ -78,7 +78,7 @@ function changeLabel(before, after) {
 }
 
 function renderRule(label, rule) {
-  const location = rule.status === "active" ? `${rule.sourceFile} · ${rule.trigger}` : ".agents/rules/retired.md";
+  const location = rule.status === "active" ? `${rule.sourceFile} · ${rule.trigger}` : rule.sourceFile;
   // A rule may itself contain fenced examples.
   let fence = "~~~";
   for (const [marker] of rule.markdown.matchAll(/~{3,}/g)) {

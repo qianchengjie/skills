@@ -1,10 +1,10 @@
 # 规则维护
 
-规则来源、级别和脚本入口见 [SKILL.md](../SKILL.md)。以下规则仓路径均相对于 `.agents/rules/`。
+规则来源、级别和脚本入口见 [SKILL.md](../SKILL.md)。默认维护项目自身的 `.agents/rules/`。明确维护公共规则时选择提供仓根目录的 `rules/`，初始化和每次查询均使用 `--public`。下文的索引、规则文件和退役记录均相对于本次选定的目录。
 
 ## 规则仓结构与登记
 
-`index.md` 使用以下标题、列名和顺序。每张登记表的各行保持连续，行首和行尾都用 `|`。纯本地项目只需 `Namespaces`，纯远程项目只需 `Sources`。混合项目分别登记远程来源和本地 namespace。
+`index.md` 使用以下标题、列名和顺序。每张登记表的各行保持连续，行首和行尾都用 `|`。纯本地项目只需 `Namespaces`，纯远程项目只需 `Sources`。以下是同时登记远程来源和本地 namespace 的项目索引。
 
 ```md
 ## Sources
@@ -20,12 +20,18 @@
 | `CORE` | active | `always/constraints.md` | 每次任务必读 |
 ```
 
+### 提供公共规则
+
+`rules/index.md` 只登记 `Namespaces`，声明 `Sources` 会报错。初始化时只生成空的登记表。首次提供公共底线时，按 `ADD_NAMESPACE` 登记 `CORE` 并创建 `rules/always/constraints.md`。提供仓自身的开发与审查从 `.agents/rules/index.md` 获取规则。
+
+维护公共规则时以 `rules/` 内的登记和历史记录为准。写入后用 `get-rules.mjs --public --catalog` 核对目录，再用 `get-rules.mjs --public <RULE-ID>` 核对受影响的正文和退役记录。消费项目按下节接入已提交的公共规则。
+
 ### 远程来源
 
 - 每个来源登记一行。`Commit` 填写该仓提交的完整小写 Git OID（40 或 64 位）。来源名在项目内唯一、区分大小写，以英文字母开头，后续可用英文字母、数字、点、下划线和连字符，保留 `local`。保持名称稳定，已有引用依靠它定位来源。
 - Git 仓库填写可直接读取的地址，如 HTTPS、SSH 或本地 Git 路径。相对路径从业务仓根目录解析。地址会进入目录，使用无内嵌凭据、无查询参数和片段的仓库 URL，认证由本机 Git 配置提供。按提交读取的索引和规则文件应为普通文件。
-- 每个来源从自己的 `.agents/rules/index.md` 读取本仓登记的规则。项目需要的所有来源在项目内直接声明。公共规则由团队在所属仓库维护，业务仓保留来源声明、本地规则和本地退役记录。
-- 接入前确认开发与审查环境支持 `Sources`，核对项目入口能发现所有来源的底线，并将无法同时满足的适用规则交用户裁决。纯远程项目只需创建 `index.md` 并登记来源。
+- 项目直接声明所需的所有来源。远程读取和版本预览只使用目标提交根目录下的 `rules/`，缺少 `rules/index.md` 时读取失败。业务仓保留来源声明、本地规则和本地退役记录。
+- 接入前确认开发与审查环境均按 `rules/` 读取远程规则，核对项目入口能发现所有来源的底线，并将无法同时满足的适用规则交用户裁决。纯远程项目只需创建 `.agents/rules/index.md` 并登记来源。
 
 ### 接入与升级
 
@@ -54,7 +60,7 @@ node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui -
 
 ### Namespace
 
-- 整个项目至少有一个 active `CORE`。各来源可独立提供 `CORE`，固定绑定本仓的 `always/constraints.md`。有远程底线时，业务仓可省略本地 `CORE`。
+- 消费项目合并所有来源后至少有一个 active `CORE`。各来源可独立提供 `CORE`，固定绑定所在规则目录的 `always/constraints.md`。有远程底线时，业务仓可省略本地 `CORE`。
 - Namespace 在所属来源内唯一，由一段或多段组成，段间用 `-` 连接，每段匹配 `^[A-Z][A-Z0-9]*$`，如 `REQ`、`MINI-REQ`、`ENT-TEST`、`MINI-REQ-V2`。工具将完整 namespace 视为一个标识符，不解释各段的业务含义。
 - 状态为 `active` 或 `retired`，触发条件必填。文件使用相对路径，不能含 `..` 路径段、`./` 前缀或反斜杠。
 - active namespace 与实际存在的 active 文件一一对应。除 `CORE` 外，active 文件只能是 `concerns/` 或 `domain/` 目录下的直接子文件，扩展名为 `.md`。`README.md` 只作目录说明，不定义规则 ID。`index.md` 和 `retired.md` 不作为规则文件登记。
@@ -62,7 +68,7 @@ node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui -
 
 ## 规则 ID 与正文格式
 
-定义规则时使用本仓 ID，以最后一个 `-` 分隔完整 namespace 和三位数字编号，如 `REQ-001`、`MINI-REQ-001`。前缀必须与文件登记的 namespace 完全一致。新 namespace 从 `001` 开始，其余取本仓该 namespace 中 active 与 retired 的最大编号加一，不重排、回填或复用。
+定义规则时使用裸 ID，以最后一个 `-` 分隔完整 namespace 和三位数字编号，如 `REQ-001`、`MINI-REQ-001`。前缀必须与文件登记的 namespace 完全一致。新 namespace 从 `001` 开始，其余取选定规则目录内该 namespace 中 active 与 retired 的最大编号加一，不重排、回填或复用。
 
 同一条规则修改后保留 ID，通过 Git 提交区分历史版本。消费方用 `来源名:规则ID` 引用远程规则，如 `shared:MINI-REQ-001`。不同来源可以独立使用相同 ID。
 
@@ -106,7 +112,7 @@ node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui -
 | `NO_RULE` | 不入库。 |
 | `UPDATE_RULE` | 修改已有 active 规则。 |
 | `ADD_RULE` | 在已有 namespace 中新增 active 规则。 |
-| `ADD_NAMESPACE` | 新增 concern 或 domain 文件并登记 namespace。 |
+| `ADD_NAMESPACE` | 登记新的 namespace 并创建对应的规则文件。 |
 | `RETIRE_RULE` | 从 active 文件移除规则并写入 `retired.md`。 |
 
 选择维护动作只确定拟采用的路径。写入 active 规则前必须对最终文本重新核对全部入库标准。每次实质改写都按新候选重新决策。正确性或必要性依据不足，或任一入库标准不满足时，必须选择 `NO_RULE`，停止写入。
@@ -136,7 +142,7 @@ node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui -
 - 有替代时，退役前逐个确认替代 ID 可读取且为 active，再验证最终替代集合。未知或已退役的替代 ID 阻塞退役。
 - 无替代时，以权威依据证明原约束已取消或不再适用，填 `替代：无`。
 
-首次退役时才创建 `retired.md`。在同一次修改中从 active 文件移除规则块，并以原 ID 和原标题追加退役记录。退役 ID 仍须使用已登记的 namespace。
+首次退役时才创建 `retired.md`。在同一次修改中从 active 文件移除规则块，并以原 ID 和原标题追加退役记录。退役 ID 仍须使用已登记的 namespace。公共目录的替代项只允许同一目录内的裸 ID 或 `无`。项目自身的退役记录还可以使用带来源名的远程引用。
 
 ```md
 ### REQ-003 请求层不承载 UI 语义
@@ -158,4 +164,4 @@ node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui -
 - 原因：迁移至公共规则仓
 ```
 
-同步更新仍在使用的引用。历史审查保留原引用，`retired.md` 保留退役当时的替代关系。公共规则后续修改或再次退役由公共仓记录。读取远程退役记录时，工具为同仓替代 ID 补上来源名。原记录中已带来源名的替代项按原仓登记解释。
+同步更新仍在使用的引用。历史审查保留原引用，`retired.md` 保留退役当时的替代关系。公共规则后续修改或再次退役由提供方在 `rules/` 中记录。读取远程退役记录时，工具为替代 ID 补上消费项目登记的来源名。

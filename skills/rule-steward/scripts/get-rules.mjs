@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import process from "node:process";
-import { fail as exitWithError, resolveRoot, writeStdout } from "./cli.mjs";
+import { fail as exitWithError, PROJECT_RULES, PUBLIC_RULES, resolveRoot, writeStdout } from "./cli.mjs";
 import { isWorkspaceRuleSourceAbsent, lookup, projectCatalog, readLocal, readProject } from "./rule-store.mjs";
 
 const USAGE = [
@@ -16,8 +16,11 @@ const USAGE = [
   "    get-rules.mjs [--root <path>] <RULE-ID>...",
   "  Rule ID (commit):",
   "    get-rules.mjs [--root <path>] --commit <FULL-OID> <RULE-ID>...",
+  "  By default read .agents/rules/ and the rules/ directory of each pinned remote.",
   "  Remote rules use <SOURCE>:<RULE-ID> and the Commit in the project index.",
-  "  --commit selects the project revision for both local rules and the index.",
+  "  Add --public to any form to read only this repository's rules/ using bare IDs.",
+  "  With --public in a Git worktree, omit --root or specify the worktree root.",
+  "  --commit selects the revision of the repository being queried.",
 ].join("\n");
 
 function fail(message) {
@@ -26,6 +29,7 @@ function fail(message) {
 
 function parseArgs(argv) {
   let root = null;
+  let directory = PROJECT_RULES;
   let commit = null;
   let catalog = false;
   let optionalSource = false;
@@ -35,9 +39,14 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--root") {
       const value = argv[i + 1];
-      if (!value) fail("Missing value for --root");
+      if (!value || value.startsWith("--")) fail("Missing value for --root");
       root = path.resolve(value);
       i += 1;
+      continue;
+    }
+    if (arg === "--public") {
+      if (directory === PUBLIC_RULES) fail("Duplicate option: --public");
+      directory = PUBLIC_RULES;
       continue;
     }
     if (arg === "--commit") {
@@ -67,21 +76,21 @@ function parseArgs(argv) {
   if (optionalSource && commit !== null) fail("--optional-source only supports workspace catalogs");
   if (!catalog && ids.length === 0) fail(USAGE);
 
-  return { root, commit, catalog, optionalSource, ids };
+  return { root, directory, commit, catalog, optionalSource, ids };
 }
 
 async function main(argv) {
   if (argv.length === 1 && argv[0] === "--help") return writeStdout(`${USAGE}\n`);
-  const { root: requestedRoot, commit, catalog, optionalSource, ids } = parseArgs(argv);
+  const { root: requestedRoot, directory, commit, catalog, optionalSource, ids } = parseArgs(argv);
   const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
   if (duplicate) fail(`Duplicate requested rule ID: ${duplicate}`);
 
-  const root = resolveRoot(requestedRoot, commit);
-  if (optionalSource && isWorkspaceRuleSourceAbsent(root)) {
+  const root = resolveRoot(requestedRoot, { commit, directory });
+  if (optionalSource && isWorkspaceRuleSourceAbsent(root, directory)) {
     return writeStdout(`${JSON.stringify({ source: { kind: "absent" }, rules: [] }, null, 2)}\n`);
   }
-  const local = await readLocal(root, commit, { catalog });
-  const stores = await readProject(root, local, { catalog });
+  const local = await readLocal(root, commit, { directory, catalog });
+  const stores = directory === PUBLIC_RULES ? new Map([["", local]]) : await readProject(root, local, { catalog });
   if (catalog) return writeStdout(`${JSON.stringify(projectCatalog(stores), null, 2)}\n`);
   const outputs = ids.map((ref) => lookup(stores, ref));
   return writeStdout(`${outputs.join("\n\n")}\n`);

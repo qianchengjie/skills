@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { git } from "./cli.mjs";
+import { git, PROJECT_RULES, PUBLIC_RULES, workspaceRulePath } from "./cli.mjs";
 import { cacheGit, OID, SOURCE_NAME, remoteRoot, validateSource } from "./remote.mjs";
 
 const NS_PATTERN = "[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*";
@@ -10,8 +10,6 @@ const NS_RE = new RegExp(`^${NS_PATTERN}$`);
 const NS_STATUSES = new Set(["active", "retired"]);
 const ID_RE = new RegExp(`^(${NS_PATTERN})-[0-9]{3}$`);
 const RULE_LEVELS = new Set(["MUST", "SHOULD"]);
-const INDEX_PATH = ".agents/rules/index.md";
-const RETIRED_PATH = ".agents/rules/retired.md";
 
 function fail(message) {
   throw new Error(message);
@@ -29,23 +27,24 @@ function resolveCommit(root, commit, runGit) {
   return resolved;
 }
 
-function createReader(root, requestedCommit, runGit = git) {
+function createReader(root, requestedCommit, directory, runGit = git) {
   if (requestedCommit === null) {
     return {
       source: { kind: "workspace" },
       root,
+      directory,
       exists(repoPath) {
-        return existsSync(path.join(root, ...repoPath.split("/")));
+        return existsSync(workspaceRulePath(root, repoPath));
       },
       async read(repoPath) {
-        return readFile(path.join(root, ...repoPath.split("/")), "utf8");
+        return readFile(workspaceRulePath(root, repoPath), "utf8");
       },
     };
   }
 
   const commit = resolveCommit(root, requestedCommit, runGit);
   // Enumerate the commit once. Git also represents symlinks as blobs containing the target path.
-  const entries = runGit(root, ["ls-tree", "-rtz", "--full-tree", commit, "--", ".agents/rules"]);
+  const entries = runGit(root, ["ls-tree", "-rtz", "--full-tree", commit, "--", directory]);
   const files = new Map();
   for (const entry of entries.split("\0")) {
     if (!entry) continue;
@@ -56,6 +55,7 @@ function createReader(root, requestedCommit, runGit = git) {
   return {
     source: { kind: "commit", commit },
     root,
+    directory,
     exists(repoPath) {
       return files.has(repoPath);
     },
@@ -71,9 +71,9 @@ function createReader(root, requestedCommit, runGit = git) {
   };
 }
 
-export function isWorkspaceRuleSourceAbsent(root) {
+export function isWorkspaceRuleSourceAbsent(root, directory = PROJECT_RULES) {
   if (!existsSync(root) || !statSync(root).isDirectory()) fail(`Invalid repository root: ${root}`);
-  if (existsSync(path.join(root, ".agents/rules"))) return false;
+  if (existsSync(workspaceRulePath(root, directory))) return false;
   try {
     git(root, ["rev-parse", "--is-inside-work-tree"]);
   } catch {
@@ -81,12 +81,12 @@ export function isWorkspaceRuleSourceAbsent(root) {
     return true;
   }
   try {
-    if (git(root, ["ls-files", "--", ".agents/rules"]).trim()) return false;
+    if (git(root, ["ls-files", "--", directory]).trim()) return false;
   } catch {
     fail(`Cannot inspect Git index: ${root}`);
   }
   try {
-    return !git(root, ["ls-tree", "-r", "--name-only", "HEAD", "--", ".agents/rules"]).trim();
+    return !git(root, ["ls-tree", "-r", "--name-only", "HEAD", "--", directory]).trim();
   } catch {
     try {
       git(root, ["--no-optional-locks", "status", "--porcelain"]);
@@ -132,10 +132,6 @@ function isSeparatorRow(cells) {
   return cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
-function ruleRepoPath(file) {
-  return `.agents/rules/${file}`;
-}
-
 // Keep line positions aligned so a lookup returns the original examples with the rule.
 function markdownLines(content, file) {
   const lines = content.split(/\r?\n/);
@@ -161,7 +157,7 @@ function hasRegistrationFields(section, cells) {
     : NS_RE.test(name) && NS_STATUSES.has(value);
 }
 
-function table(lines, section, columns) {
+function table(lines, section, columns, indexPath) {
   const isHeading = (line) => line.trim().match(/^##[ \t]+(\S+)(?:[ \t]+#+)?$/)?.[1] === section;
   const start = lines.findIndex(isHeading);
   if (start === -1) return null;
@@ -179,12 +175,12 @@ function table(lines, section, columns) {
         ? cells.length === columns.length && hasRegistrationFields(section, cells)
         : cells.length >= columns.length;
       if (line.endsWith("|") || unframedRow) {
-        fail(`Invalid ${section} row at ${INDEX_PATH}:${i + 1}`);
+        fail(`Invalid ${section} row at ${indexPath}:${i + 1}`);
       }
       ended = true;
       continue;
     }
-    if (ended) fail(`Invalid ${section} row at ${INDEX_PATH}:${i + 1}: table rows must be contiguous`);
+    if (ended) fail(`Invalid ${section} row at ${indexPath}:${i + 1}: table rows must be contiguous`);
     tableLines.push(line);
   }
 
@@ -205,11 +201,13 @@ function table(lines, section, columns) {
 }
 
 async function parseIndex(reader) {
-  if (!reader.exists(INDEX_PATH)) fail(`Missing rules index: ${path.join(reader.root, INDEX_PATH)}`);
-  const content = await reader.read(INDEX_PATH);
-  const { structure: lines } = markdownLines(content, INDEX_PATH);
+  const indexPath = `${reader.directory}/index.md`;
+  if (!reader.exists(indexPath)) fail(`Missing rules index: ${path.join(reader.root, indexPath)}`);
+  const content = await reader.read(indexPath);
+  const { structure: lines } = markdownLines(content, indexPath);
   const sources = new Map();
-  const sourceRows = table(lines, "Sources", ["来源", "Git 仓库", "Commit"]);
+  const sourceRows = table(lines, "Sources", ["来源", "Git 仓库", "Commit"], indexPath);
+  if (reader.directory === PUBLIC_RULES && sourceRows) fail(`Sources are not allowed in ${indexPath}`);
   if (sourceRows?.length === 0) fail("Empty Sources table");
   for (const row of sourceRows ?? []) {
     const [name, repository, commit] = row.map(stripTicks);
@@ -219,8 +217,8 @@ async function parseIndex(reader) {
     sources.set(name, source);
   }
 
-  const rows = table(lines, "Namespaces", ["Namespace", "状态", "文件", "触发条件"]);
-  if (!rows && !sources.size) fail("Missing ## Namespaces table in .agents/rules/index.md");
+  const rows = table(lines, "Namespaces", ["Namespace", "状态", "文件", "触发条件"], indexPath);
+  if (!rows && !sources.size) fail(`Missing ## Namespaces table in ${indexPath}`);
   const namespaces = new Map();
   const activeFiles = new Set();
   for (const row of rows ?? []) {
@@ -243,7 +241,7 @@ async function parseIndex(reader) {
     if (!trigger) fail(`Missing namespace trigger for ${namespace}`);
     if (namespaces.has(namespace)) fail(`Duplicate namespace: ${namespace}`);
 
-    const repoPath = ruleRepoPath(file);
+    const repoPath = `${reader.directory}/${file}`;
     if (status === "active") {
       if (activeFiles.has(repoPath)) fail(`Active rule file is registered more than once: ${repoPath}`);
       if (!reader.exists(repoPath)) fail(`Missing active rule file for ${namespace}: ${repoPath}`);
@@ -273,9 +271,8 @@ function qualify(name, id) {
   return name ? `${name}:${id}` : id;
 }
 
-function ruleBlocks(content, file) {
+function ruleBlocks(content, file, field) {
   const { lines, structure } = markdownLines(content, file);
-  const field = file === RETIRED_PATH ? /^- (?:替代|原因)：/ : /^- (?:级别|生效条件|规则)：/;
   const headings = [];
   for (const [index, line] of structure.entries()) {
     const heading = line.trimEnd().match(/^###\s+(\S+)(?:\s+(.+))?$/);
@@ -320,7 +317,7 @@ function parseField({ id, lines, structure }, fieldName) {
 }
 
 function parseActiveRuleFile(content, registration) {
-  return ruleBlocks(content, registration.repoPath).map((block) => {
+  return ruleBlocks(content, registration.repoPath, /^- (?:级别|生效条件|规则)：/).map((block) => {
     const { id, title } = block;
     if (!title) fail(`Missing title for active rule: ${id}`);
     if (splitRuleId(id) !== registration.namespace) {
@@ -362,20 +359,25 @@ async function parseActiveRules(reader, namespaces) {
   return { active, files };
 }
 
-function parseReplacements(id, value) {
+function parseReplacements(id, value, directory) {
   if (value === "无") return [];
   const refs = value.split(/[,，]/).map((item) => item.trim()).filter(Boolean);
   if (!refs.length) fail(`Invalid replacement ID for ${id}: ${value}`);
-  for (const ref of refs) parseRef(ref, `Invalid replacement ID for ${id}: ${ref}`);
+  for (const ref of refs) {
+    const error = `Invalid replacement ID for ${id}: ${ref}`;
+    const { name } = parseRef(ref, error);
+    if (directory === PUBLIC_RULES && name) fail(`${error}. Use a bare ID in ${directory}/retired.md`);
+  }
   return refs;
 }
 
 async function parseRetiredRules(reader, namespaces, { idsOnly }) {
   const retired = new Map();
-  if (!reader.exists(RETIRED_PATH)) return retired;
-  const content = await reader.read(RETIRED_PATH);
+  const retiredPath = `${reader.directory}/retired.md`;
+  if (!reader.exists(retiredPath)) return retired;
+  const content = await reader.read(retiredPath);
 
-  for (const block of ruleBlocks(content, RETIRED_PATH)) {
+  for (const block of ruleBlocks(content, retiredPath, /^- (?:替代|原因)：/)) {
     const { id, title } = block;
     const namespace = splitRuleId(id);
     if (!namespaces.has(namespace)) fail(`Retired rule namespace is not registered: ${id}`);
@@ -389,8 +391,11 @@ async function parseRetiredRules(reader, namespaces, { idsOnly }) {
     const reason = parseField(block, "原因");
     if (!replacementText) fail(`Missing 替代 field for retired rule: ${id}`);
     if (!reason) fail(`Missing 原因 field for retired rule: ${id}`);
-    const replacements = parseReplacements(id, replacementText);
-    retired.set(id, { id, status: "retired", title, replacements, reason, markdown: block.lines.join("\n").trimEnd() });
+    const replacements = parseReplacements(id, replacementText, reader.directory);
+    retired.set(id, {
+      id, status: "retired", title, replacements, reason, sourceFile: retiredPath,
+      markdown: block.lines.join("\n").trimEnd(),
+    });
   }
   return retired;
 }
@@ -402,10 +407,7 @@ function assertNoActiveRetiredConflict(active, retiredIds) {
 }
 
 function formatRetired(rule, name) {
-  const replacements = rule.replacements.map((ref) => {
-    if (name && ref.includes(":")) return `${ref}（${name} 仓内引用）`;
-    return qualify(name, ref);
-  });
+  const replacements = rule.replacements.map((ref) => qualify(name, ref));
   return [
     `### ${qualify(name, rule.id)} DEPRECATED`,
     "",
@@ -438,13 +440,13 @@ function compare(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function readLocal(root, commit, { catalog = false } = {}) {
-  return readStore(createReader(root, commit), catalog);
+export function readLocal(root, commit, { catalog = false, directory = PROJECT_RULES } = {}) {
+  return readStore(createReader(root, commit, directory), catalog);
 }
 
 export async function readRemote(root, source, { catalog = false } = {}) {
   try {
-    const reader = createReader(remoteRoot(root, source), source.commit, cacheGit);
+    const reader = createReader(remoteRoot(root, source), source.commit, PUBLIC_RULES, cacheGit);
     const store = await readStore(reader, catalog);
     store.source = { ...source, ...store.source };
     return store;

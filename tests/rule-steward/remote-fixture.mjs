@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 
 export const exec = promisify(execFile);
 export const reader = fileURLToPath(new URL("../../skills/rule-steward/scripts/get-rules.mjs", import.meta.url));
+export const initializer = fileURLToPath(new URL("../../skills/rule-steward/scripts/init-rules.mjs", import.meta.url));
 export const comparer = fileURLToPath(new URL("../../skills/rule-steward/scripts/compare-rules.mjs", import.meta.url));
 export const core = "| CORE | active | always/constraints.md | 每次任务必读 |";
 export const namespaces = (...rows) => [
@@ -24,8 +25,8 @@ export const rule = (id, title) => `### ${id} ${title}
 - 规则：${title}。
 `;
 
-export async function put(root, file, content) {
-  const target = path.join(root, ".agents/rules", file);
+export async function put(root, file, content, directory = ".agents/rules") {
+  const target = path.join(root, directory, file);
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, content);
 }
@@ -59,19 +60,20 @@ export async function fixture(t) {
   const compare = (...args) => exec(process.execPath, [comparer, "--root", project, ...args], { env });
   const catalog = async (...args) => JSON.parse((await read("--catalog", ...args)).stdout);
   async function commit(root) {
-    await git(root, "add", ".agents/rules");
+    await git(root, "add", "--all", "--", ".");
     await git(root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "登记规则");
     return git(root, "rev-parse", "HEAD");
   }
   async function remote(name, title, format = "sha1") {
     const root = path.join(dir, name);
-    await put(root, "index.md", namespaces(core));
-    await put(root, "always/constraints.md", rule("CORE-001", title));
+    const putPublic = (file, content) => put(root, file, content, "rules");
+    await putPublic("index.md", namespaces(core));
+    await putPublic("always/constraints.md", rule("CORE-001", title));
     await git(root, "init", "-q", "-b", "main", `--object-format=${format}`);
     const repo = pathToFileURL(root).href;
     const oid = await commit(root);
     const at = (version) => sourceRow(name, repo, version);
-    return { root, repo, oid, at, row: at(oid) };
+    return { root, repo, oid, at, row: at(oid), put: putPublic };
   }
   return { project, git, read, readAt, compare, catalog, commit, remote, env };
 }

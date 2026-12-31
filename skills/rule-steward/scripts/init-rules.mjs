@@ -4,22 +4,35 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { fail, resolveRoot } from "./cli.mjs";
+import { fail, PROJECT_RULES, PUBLIC_RULES, resolveRoot, workspaceRulePath } from "./cli.mjs";
 
 function parseArgs(argv) {
+  if (argv.length === 1 && argv[0] === "--help") {
+    console.log(`Usage: init-rules.mjs [--root <path>] [--public]
+  Default: initialize project rules in .agents/rules/ with an empty CORE.
+  --public: create only rules/index.md with an empty Namespaces table.
+  With --public in a Git worktree, omit --root or specify the worktree root.`);
+    process.exit(0);
+  }
   let root = null;
+  let directory = PROJECT_RULES;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === "--public") {
+      if (directory === PUBLIC_RULES) fail("Duplicate option: --public");
+      directory = PUBLIC_RULES;
+      continue;
+    }
     if (arg === "--root") {
       const value = argv[i + 1];
-      if (!value) fail("Missing value for --root");
+      if (!value || value.startsWith("--")) fail("Missing value for --root");
       root = path.resolve(value);
       i += 1;
       continue;
     }
     fail(`Unknown argument: ${arg}`);
   }
-  return { root };
+  return { root, directory };
 }
 
 const AGENTS_ENTRY_SNIPPET = `建议加入 AGENTS.md 的入口片段：
@@ -37,22 +50,19 @@ const AGENTS_ENTRY_SNIPPET = `建议加入 AGENTS.md 的入口片段：
 
 本脚本不会自动修改 AGENTS.md。`;
 
-const { root: requestedRoot } = parseArgs(process.argv.slice(2));
-const root = resolveRoot(requestedRoot);
-const rulesRoot = path.join(root, ".agents", "rules");
+const { root: requestedRoot, directory } = parseArgs(process.argv.slice(2));
+const root = resolveRoot(requestedRoot, { directory });
+const rulesRoot = workspaceRulePath(root, directory);
 
-const files = [
-  [
-    "index.md",
-    `# Rules Index
+const index = `# Rules Index
 
 ## Namespaces
 
 | Namespace | 状态 | 文件 | 触发条件 |
 | --- | --- | --- | --- |
-| \`CORE\` | active | \`always/constraints.md\` | 每次任务必读 |
-`,
-  ],
+`;
+const files = directory === PUBLIC_RULES ? [["index.md", index]] : [
+  ["index.md", index + "| `CORE` | active | `always/constraints.md` | 每次任务必读 |\n"],
   [
     "always/constraints.md",
     `# Constraints
@@ -109,5 +119,7 @@ for (const [relativePath, content] of files) {
 }
 
 console.log(`Initialized rule store at ${rulesRoot}`);
-console.log("");
-console.log(AGENTS_ENTRY_SNIPPET);
+if (directory === PROJECT_RULES) {
+  console.log("");
+  console.log(AGENTS_ENTRY_SNIPPET);
+}

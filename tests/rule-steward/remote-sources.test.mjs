@@ -17,7 +17,8 @@ test("仅声明 Sources 的项目从远程获取 CORE 目录和对应提交", as
   assert.equal(origin.commit, shared.oid);
   for (const key of ["ref", "branch", "lastFetchedAt", "offline"]) assert.equal(origin[key], undefined, key);
   assert.match(origin.indexHash, /^sha256:[0-9a-f]{64}$/);
-  assert.equal(origin.files[0].path, ".agents/rules/always/constraints.md");
+  assert.equal(origin.files[0].path, "rules/always/constraints.md");
+  assert.equal(rules[0].sourceFile, origin.files[0].path);
   assert.match(origin.files[0].contentHash, /^sha256:[0-9a-f]{64}$/);
   assert.deepEqual(rules.map(({ ruleRef, title }) => [ruleRef, title]), [["shared:CORE-001", "公共底线"]]);
 });
@@ -48,8 +49,8 @@ test("本地 CORE 可全部退役，跨来源替代与公共仓自己的后续�
   const local = await read("CORE-001");
   assert.match(local.stdout, /^### CORE-001 DEPRECATED\n/);
   assert.match(local.stdout, /- 替代：shared:CORE-001\n/);
-  await put(shared.root, "always/constraints.md", rule("CORE-002", "新公共底线"));
-  await put(shared.root, "retired.md", "### CORE-001 原公共底线\n- 替代：CORE-002\n- 原因：合并\n");
+  await shared.put("always/constraints.md", rule("CORE-002", "新公共底线"));
+  await shared.put("retired.md", "### CORE-001 原公共底线\n- 替代：CORE-002\n- 原因：合并\n");
   const next = await commit(shared.root);
   await put(project, "index.md", sources(shared.at(next)) + "\n" + namespaces(core.replace("active", "retired")));
   assert.deepEqual((await catalog()).rules.map(r => r.ruleRef), ["shared:CORE-002"]);
@@ -68,9 +69,9 @@ test("同一业务仓提交固定全部远程来源，公共仓更新后新成�
   const local = await commit(project);
   const first = await catalog("--commit", local);
 
-  await put(shared.root, "always/constraints.md", rule("CORE-001", "公共新版"));
+  await shared.put("always/constraints.md", rule("CORE-001", "公共新版"));
   const updated = await commit(shared.root);
-  await put(ui.root, "always/constraints.md", rule("CORE-001", "界面新版"));
+  await ui.put("always/constraints.md", rule("CORE-001", "界面新版"));
   const uiUpdated = await commit(ui.root);
   assert.deepEqual((await catalog()).source.remotes, first.source.remotes);
   await put(project, "index.md", sources(shared.at(updated), ui.at(uiUpdated)));
@@ -91,7 +92,7 @@ test("本机 Git 替换对象不改变指定业务仓提交的索引和规则正
   await put(project, file, rule("CORE-001", "本地初版"));
   const original = await commit(project);
 
-  await put(shared.root, file, rule("CORE-001", "公共新版"));
+  await shared.put(file, rule("CORE-001", "公共新版"));
   await put(project, "index.md", sources(shared.at(await commit(shared.root))) + "\n" + namespaces(core));
   await put(project, file, rule("CORE-001", "本地新版"));
   const updated = await commit(project);
@@ -108,7 +109,7 @@ test("本机 Git 替换对象不改变指定业务仓提交的索引和规则正
 test("精确缓存按仓库和提交命中，远程不可用时不输出提示、不回退到其他版本", async (t) => {
   const { project, remote, commit, read, catalog, env } = await fixture(t);
   const shared = await remote("shared", "初版");
-  await put(shared.root, "always/constraints.md", rule("CORE-001", "新版"));
+  await shared.put("always/constraints.md", rule("CORE-001", "新版"));
   const next = await commit(shared.root);
   await put(project, "index.md", sources(shared.row, sourceRow("next", shared.repo, next)));
   const online = await catalog();
@@ -131,7 +132,7 @@ test("读取和升级预览都从业务仓根目录解析含冒号的相对路�
   const repo = await remote("team:rules", "初版");
   await put(project, "index.md", sources(sourceRow("shared", "../team:rules", repo.oid)));
   assert.equal((await catalog()).rules[0].title, "初版");
-  await put(repo.root, "always/constraints.md", rule("CORE-001", "新版"));
+  await repo.put("always/constraints.md", rule("CORE-001", "新版"));
   const target = await commit(repo.root);
   const { stdout } = await compare("--source", "shared");
   assert.ok(stdout.includes(target) && stdout.includes(rule("CORE-001", "新版")));
@@ -144,7 +145,7 @@ test("指定的远程规则损坏时整次读取失败，恢复原提交后仍�
   await put(project, "index.md", index(shared.oid));
   await put(project, "always/constraints.md", rule("CORE-001", "项目底线"));
   const first = await catalog();
-  await put(shared.root, "always/constraints.md", "### CORE-001 公共底线\n");
+  await shared.put("always/constraints.md", "### CORE-001 公共底线\n");
   await put(project, "index.md", index(await commit(shared.root)));
   await fails(catalog("--optional-source"), /shared.*Missing 级别/);
   await fails(read("CORE-001"), /shared.*Missing 级别/);
@@ -156,21 +157,24 @@ test("指定的远程规则损坏时整次读取失败，恢复原提交后仍�
 test("远程 CORE 文件缺失时，不能把 Git 中的符号链接文本当成合法空规则", async (t) => {
   const { project, remote, catalog, commit } = await fixture(t);
   const shared = await remote("shared", "公共底线");
-  const file = path.join(shared.root, ".agents/rules/always/constraints.md");
+  const file = path.join(shared.root, "rules/always/constraints.md");
   await rm(file);
   await symlink("missing.md", file);
   await put(project, "index.md", sources(shared.at(await commit(shared.root))));
   await fails(catalog(), /shared.*regular file.*constraints\.md/);
 });
 
-test("CORE 按项目校验，远程自身的 Sources 不会被递归加载", async (t) => {
-  const { project, remote, read, catalog, commit } = await fixture(t);
+test("公共规则可以没有 CORE，消费项目合并全部直接来源后校验 CORE", async (t) => {
+  const { project, remote, read, readAt, catalog, commit } = await fixture(t);
   const api = await remote("api", "待迁移底线");
   const base = await remote("base", "底线");
   const request = "| MINI-REQ | active | concerns/request.md | 请求 |";
-  await put(api.root, "index.md", sources(base.row) + "\n" + namespaces(request));
-  await put(api.root, "concerns/request.md", rule("MINI-REQ-001", "请求规则"));
+  await put(api.root, "index.md", sources(base.row));
+  await api.put("index.md", namespaces(request));
+  await api.put("concerns/request.md", rule("MINI-REQ-001", "请求规则"));
   const apiRow = api.at(await commit(api.root));
+  assert.equal((await readAt(api.root, "--public", "MINI-REQ-001")).stdout, rule("MINI-REQ-001", "请求规则"));
+  assert.equal((await readAt(api.root, "base:CORE-001")).stdout, rule("base:CORE-001", "底线"));
 
   await put(project, "index.md", sources(apiRow));
   await fails(catalog(), /Missing required CORE/);
@@ -192,14 +196,14 @@ test("冷缓存可直接取指定的历史提交，tree 和 blob 不可代替提
   const { project, remote, git, commit, catalog } = await fixture(t);
   const shared = await remote("shared", "初版", "sha256");
   await put(project, "index.md", sources(shared.row));
-  await put(shared.root, "always/constraints.md", rule("CORE-001", "新版"));
+  await shared.put("always/constraints.md", rule("CORE-001", "新版"));
   const head = await commit(shared.root);
   const pinned = await catalog();
   assert.equal(pinned.rules[0].title, "初版");
   assert.equal(pinned.source.remotes[0].commit, shared.oid);
   await put(project, "index.md", sources(shared.at(head)));
   assert.equal((await catalog()).source.remotes[0].commit, head);
-  for (const rev of ["HEAD^{tree}", "HEAD:.agents/rules/index.md"]) {
+  for (const rev of ["HEAD^{tree}", "HEAD:rules/index.md"]) {
     const oid = await git(shared.root, "rev-parse", rev);
     await put(project, "index.md", sources(shared.at(oid)));
     await fails(catalog(), /must resolve to the same commit OID/);
@@ -329,23 +333,31 @@ test("来源名只用于引用，不允许把其他仓的完整引用登记为�
   await fails(catalog(), /Invalid rule ID: shared:CORE-001/);
 });
 
-test("远程仓历史替代项中的来源名按原仓解释，避免误指消费项目的同名来源", async (t) => {
-  const { project, remote, read, commit } = await fixture(t);
+test("公共退役记录的带来源替代项在完整读取和预览时报错，目录仍只校验退役 ID", async (t) => {
+  const { project, remote, read, readAt, catalog, compare, commit } = await fixture(t);
   const shared = await remote("shared", "公共底线");
   const api = await remote("api", "项目 API 底线");
-  await put(shared.root, "index.md", sources(sourceRow("api", "../original-api", api.oid)) + "\n" + namespaces(core));
-  await put(shared.root, "retired.md", "### CORE-002 原底线\n- 替代：CORE-001, api:CORE-001\n- 原因：拆分\n");
-  await put(project, "index.md", sources(shared.at(await commit(shared.root)), api.row));
-  const result = await read("shared:CORE-002");
-  assert.match(result.stdout, /替代：shared:CORE-001, api:CORE-001（shared 仓内引用）/);
+  await shared.put("retired.md", "### CORE-002 原底线\n- 替代：CORE-001, api:CORE-001\n- 原因：拆分\n");
+  const oid = await commit(shared.root);
+  await put(project, "index.md", sources(shared.at(oid), api.row));
+  assert.equal((await catalog()).rules.length, 2);
+  assert.equal(JSON.parse((await readAt(shared.root, "--public", "--catalog")).stdout).rules.length, 1);
+  const invalid = /Invalid replacement ID.*CORE-002.*api:CORE-001/;
+  await fails(readAt(shared.root, "--public", "CORE-002"), invalid);
+  await fails(read("shared:CORE-002"), invalid);
+  await fails(read("api:CORE-001", "shared:CORE-001"), invalid);
+  await fails(compare("--source", "shared", "--to", oid), invalid);
+  await shared.put("retired.md", "### CORE-001 底线\n- 替代：无\n- 原因：取消\n");
+  await put(project, "index.md", sources(shared.at(await commit(shared.root))));
+  await fails(catalog(), /both active and retired/);
 });
 
 test("公共仓和本地 REQ 既能保留同号不同义规则，也能按旧 ID 追溯异号迁移", async (t) => {
   const { project, remote, catalog, read, commit } = await fixture(t);
   const shared = await remote("shared", "公共底线");
   const request = "| REQ | active | concerns/request.md | 涉及请求时 |";
-  await put(shared.root, "index.md", namespaces(core, request));
-  await put(shared.root, "concerns/request.md", rule("REQ-003", "统一处理请求错误"));
+  await shared.put("index.md", namespaces(core, request));
+  await shared.put("concerns/request.md", rule("REQ-003", "统一处理请求错误"));
   const oid = await commit(shared.root);
   await put(project, "index.md", sources(shared.at(oid)) + "\n" + namespaces(request));
   await put(project, "concerns/request.md", rule("REQ-003", "企业请求校验"));
