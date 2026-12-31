@@ -7,8 +7,9 @@ import path from "node:path";
 import process from "node:process";
 import { fail, git, resolveRoot } from "./cli.mjs";
 
-const ID_RE = /^[A-Z][A-Z0-9]*-[0-9]{3}$/;
-const NS_RE = /^[A-Z][A-Z0-9]*$/;
+const NS_PATTERN = "[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*";
+const NS_RE = new RegExp(`^${NS_PATTERN}$`);
+const ID_RE = new RegExp(`^(${NS_PATTERN})-[0-9]{3}$`);
 const GIT_OID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const RULE_LEVELS = new Set(["MUST", "SHOULD"]);
 const INDEX_PATH = ".agents/rules/index.md";
@@ -276,8 +277,9 @@ async function parseIndex(reader) {
 }
 
 function splitRuleId(id) {
-  if (!ID_RE.test(id)) fail(`Invalid rule ID: ${id}`);
-  return id.slice(0, id.indexOf("-"));
+  const match = id.match(ID_RE);
+  if (!match) fail(`Invalid rule ID: ${id}`);
+  return match[1];
 }
 
 function ruleBlocks(content, file) {
@@ -294,7 +296,7 @@ function ruleBlocks(content, file) {
     }
     const [, id, title] = heading;
     if (!ID_RE.test(id)) {
-      if (/^(?:[A-Z][A-Z0-9]*-|[A-Za-z][A-Za-z0-9_]*-\d)/.test(id)) {
+      if (/^(?:[A-Z][A-Z0-9]*-|[A-Za-z][A-Za-z0-9_-]*-\d)/.test(id)) {
         fail(`Invalid rule ID: ${id} in ${file}:${index + 1}`);
       }
       continue;

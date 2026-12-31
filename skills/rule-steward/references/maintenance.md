@@ -14,13 +14,14 @@
 | `CORE` | active | `always/constraints.md` | 每次任务必读 |
 ```
 
-- Namespace 唯一，匹配 `^[A-Z][A-Z0-9]*$`。状态为 `active` 或 `retired`，触发条件必填。文件使用相对路径，不能含 `..` 路径段、`./` 前缀或反斜杠。
+- Namespace 唯一，由一段或多段组成，段间用 `-` 连接，每段匹配 `^[A-Z][A-Z0-9]*$`，如 `REQ`、`MINI-REQ`、`ENT-TEST`、`MINI-REQ-V2`。工具将完整 namespace 视为一个标识符，不解释各段的业务含义。
+- 状态为 `active` 或 `retired`，触发条件必填。文件使用相对路径，不能含 `..` 路径段、`./` 前缀或反斜杠。
 - active namespace 与实际存在的 active 文件一一对应。除 `CORE` 外，active 文件只能是 `concerns/` 或 `domain/` 目录下的直接子文件，扩展名为 `.md`。`README.md` 只作目录说明，不定义规则 ID。`index.md` 和 `retired.md` 不作为规则文件登记。
 - retired namespace 保留登记和历史路径，原文件可以不存在。
 
 ## 规则 ID 与正文格式
 
-规则 ID 匹配 `^[A-Z][A-Z0-9]*-[0-9]{3}$`，如 `REQ-001`。前缀必须与文件登记的 namespace 一致。新 namespace 从 `001` 开始，其余取该 namespace 中 active 与 retired 的最大编号加一，不重排、回填或复用。
+规则 ID 以最后一个 `-` 分隔完整 namespace 和三位数字编号，如 `REQ-001`、`MINI-REQ-001`。前缀必须与文件登记的 namespace 完全一致。新 namespace 从 `001` 开始，其余取该 namespace 中 active 与 retired 的最大编号加一，不重排、回填或复用。
 
 ```md
 ### <RULE-ID> <中文短标题>

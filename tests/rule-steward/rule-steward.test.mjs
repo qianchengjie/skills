@@ -491,6 +491,66 @@ await assertFails(
 );
 await rm(catalogRetiredPath);
 
+const segmentedRoot = await createFixture("segmented-namespaces");
+await runNode([initScript, "--root", segmentedRoot]);
+const segmentedArgs = [getScript, "--root", segmentedRoot];
+const segmentedDir = path.join(segmentedRoot, ".agents/rules");
+const segmentedIndexPath = path.join(segmentedDir, "index.md");
+const segmentedRetiredPath = path.join(segmentedDir, "retired.md");
+const requestPath = path.join(segmentedDir, "concerns/request.md");
+const segmentedIndex = `${(await readFile(segmentedIndexPath, "utf8")).trimEnd()}
+| \`MINI-REQ\` | active | \`concerns/request.md\` | 修改请求时 |
+| \`ENT-TEST\` | active | \`concerns/testing.md\` | 修改测试时 |
+| \`MINI-REQ-V1\` | retired | \`concerns/legacy.md\` | 旧版请求 |
+`;
+const requestRule = `### MINI-REQ-001 校验请求参数
+
+- 级别：MUST
+- 生效条件：发起请求时
+- 规则：发送前校验参数。
+`;
+const testingRule = multilineRule.replace("TEST-001", "ENT-TEST-001");
+const retiredRequest = `### MINI-REQ-V1-001 旧版请求校验
+
+- 替代：MINI-REQ-001，ENT-TEST-001
+- 原因：拆分为请求和测试规则
+`;
+await writeFile(segmentedIndexPath, segmentedIndex);
+await writeFile(requestPath, requestRule);
+await writeFile(path.join(segmentedDir, "concerns/testing.md"), testingRule);
+await writeFile(segmentedRetiredPath, retiredRequest);
+
+const segmentedCatalog = JSON.parse((await runNode([...segmentedArgs, "--catalog"])).stdout);
+assert.deepEqual(segmentedCatalog.rules.map(({ ruleRef, sourceFile }) => [ruleRef, sourceFile]), [
+  ["ENT-TEST-001", ".agents/rules/concerns/testing.md"],
+  ["MINI-REQ-001", ".agents/rules/concerns/request.md"],
+]);
+const segmentedResult = await runNode([...segmentedArgs, "MINI-REQ-001", "ENT-TEST-001"]);
+assert.equal(segmentedResult.stdout, `${requestRule}\n${testingRule}`);
+const retiredRequestResult = await runNode([...segmentedArgs, "MINI-REQ-V1-001"]);
+assert.match(retiredRequestResult.stdout, /^### MINI-REQ-V1-001 DEPRECATED\n/);
+assert.match(retiredRequestResult.stdout, /- 替代：MINI-REQ-001, ENT-TEST-001\n/);
+
+for (const id of ["MINI--REQ-001", "MINI-2REQ-001", "MINI-req-001", "MINI-REQ-01", "MINI-REQ-0001"]) {
+  await assertFails([...segmentedArgs, id], /Invalid rule ID/);
+}
+await assertFails([...segmentedArgs, "MINI-REQ-V2-001"], /Namespace is not registered/);
+await writeFile(segmentedRetiredPath, retiredRequest.replace("ENT-TEST-001", "ENT--TEST-001"));
+await assertFails([...segmentedArgs, "MINI-REQ-V1-001"], /Invalid replacement ID.*ENT--TEST-001/);
+await writeFile(segmentedRetiredPath, retiredRequest.replace("MINI-REQ-V1-001", "MINI-REQ-V2-001"));
+await assertFails([...segmentedArgs, "--catalog"], /Retired rule namespace is not registered.*MINI-REQ-V2-001/);
+await writeFile(segmentedRetiredPath, "### mini-REQ-001 旧规则\n");
+await assertFails([...segmentedArgs, "--catalog"], /Invalid rule ID: mini-REQ-001/);
+await rm(segmentedRetiredPath);
+
+await writeFile(requestPath, requestRule.replace("MINI-REQ-001", "MINI-REQ-V2-001"));
+await assertFails([...segmentedArgs, "--catalog"], /MINI-REQ-V2-001 does not match namespace MINI-REQ/);
+await writeFile(requestPath, requestRule);
+for (const namespace of ["-MINI", "MINI-", "MINI--REQ", "MINI-2REQ", "MINI-req"]) {
+  await writeFile(segmentedIndexPath, segmentedIndex.replace("MINI-REQ", namespace));
+  await assertFails([...segmentedArgs, "--catalog"], /Invalid namespace:/);
+}
+
 const largeCatalogRoot = await createFixture("large-catalog");
 const largeCatalogRuleCount = 300;
 const largeCatalogRules = Array.from({ length: largeCatalogRuleCount }, (_, index) => `### CORE-${String(index + 1).padStart(3, "0")} ${"大型目录中文标题".repeat(16)}
