@@ -17,9 +17,11 @@ Caller 提供可定位的 code scope 及其被审状态。文件、符号、模�
 
 ## 发现 Rules
 
-审查者通过同级 `rule-steward` 的正式 reader 独立获取所有直接来源的完整 active catalog。按其[读取契约](../rule-steward/SKILL.md)保留首次目录的完整 `source`，同一任务中的目录与正文使用相同来源版本。
+审查者按同级 `rule-steward` 的[读取契约](../rule-steward/SKILL.md)，独立用 `get-rules.mjs --catalog` 获取项目完整有效目录，保留首次返回的完整 `source`。目录与正文使用同一份业务仓索引。
 
-- 本地默认读取 workspace，caller 指定 Rule commit 时始终用 `--commit` 读取该业务仓提交的本地规则和索引。各远程版本由该索引的 `Commit` 列确定。被审代码版本和规则来源版本分别确定。
+- 审查集合由项目目录确定，包含全部本地 active 规则和已采纳的远程 active 规则。逐条判断整个集合，caller 提供的 ID 仅供定位。`--source` 候选查询用于维护，未采纳的规则不进入审查，也不记作 `not_applicable`。
+- 被审变更调整了采纳配置时，即使远程 `Commit` 未变，也按被审结果重新获取目录和 `source`，据此审查代码。被审结果是提交时，目录和正文查询都用 `--commit` 传入该业务仓提交。配置调整本身的合理性由常规审查判断。
+- 其余场景分别确定代码版本和规则来源版本。本地默认读取 workspace，caller 指定 Rule commit 时用 `--commit` 读取该业务仓提交。索引中的 `Commit` 和 `Rules` 分别固定各来源的版本和采纳清单。
 - 用 `source.remotes` 核对来源和实际提交。已确定的规则来源版本无法复现时返回 discovery `cannot_verify`。单独调用 `rules-review` 时，随结果提供远程来源信息。
 - 只有 reader 明确确认不存在 Rule source 或返回合法空 catalog 时，才按无 active Rules 处理。目录缺失本身不足以确认。
 - Reader 失败或无法形成完整 catalog 时，返回 discovery `cannot_verify`。

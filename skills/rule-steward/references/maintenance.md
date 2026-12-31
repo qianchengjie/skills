@@ -4,14 +4,21 @@
 
 ## 规则仓结构与登记
 
-`index.md` 使用以下标题、列名和顺序。每张登记表的各行保持连续，行首和行尾都用 `|`。纯本地项目只需 `Namespaces`，纯远程项目只需 `Sources`。以下是同时登记远程来源和本地 namespace 的项目索引。
+`index.md` 使用以下标题和字段。纯本地项目只需 `Namespaces`，纯远程项目只需 `Sources`。以下项目同时使用远程规则和本地底线。
 
 ```md
 ## Sources
 
-| 来源 | Git 仓库 | Commit |
-| --- | --- | --- |
-| shared | https://git.example.com/team/rules.git | 9a1b2c3d4e5f678901234567890123456789abcd |
+### shared
+
+- Git 仓库：https://git.example.com/team/rules.git
+- Commit：9a1b2c3d4e5f678901234567890123456789abcd
+
+#### Rules
+
+- CORE-001
+- STR-001
+- MINI-REQ-003
 
 ## Namespaces
 
@@ -28,22 +35,51 @@
 
 ### 远程来源
 
-- 每个来源登记一行。`Commit` 填写该仓提交的完整小写 Git OID（40 或 64 位）。来源名在项目内唯一、区分大小写，以英文字母开头，后续可用英文字母、数字、点、下划线和连字符，保留 `local`。保持名称稳定，已有引用依靠它定位来源。
+- 每个来源用一个 `### <来源名>` 小节，依次写 Git 仓库、`Commit` 和 `#### Rules`。`Commit` 填写该仓提交的完整小写 Git OID（40 或 64 位）。来源名在项目内唯一、区分大小写，以英文字母开头，后续可用英文字母、数字、点、下划线和连字符，保留 `local`。保持名称稳定，已有引用依靠它定位来源。
+- `Rules` 是该项目采纳的完整清单，每行用 `- ` 列出一个该提交中 active 的裸 ID，至少一条，同一来源内不重复。`CORE` 与其他规则一样逐条列出。只有精确 ID 有效。项目不采纳该来源的任何规则时，省略整个来源。
 - Git 仓库填写可直接读取的地址，如 HTTPS、SSH 或本地 Git 路径。相对路径从业务仓根目录解析。地址会进入目录，使用无内嵌凭据、无查询参数和片段的仓库 URL，认证由本机 Git 配置提供。按提交读取的索引和规则文件应为普通文件。
-- 项目直接声明所需的所有来源。远程读取和版本预览只使用目标提交根目录下的 `rules/`，缺少 `rules/index.md` 时读取失败。业务仓保留来源声明、本地规则和本地退役记录。
-- 接入前确认开发与审查环境均按 `rules/` 读取远程规则，核对项目入口能发现所有来源的底线，并将无法同时满足的适用规则交用户裁决。纯远程项目只需创建 `.agents/rules/index.md` 并登记来源。
+- 项目直接声明所需的所有来源。远程读取和版本预览只使用目标提交根目录下的 `rules/`，缺少 `rules/index.md` 时读取失败。业务仓保留来源声明、采纳清单、本地规则和本地退役记录，公共正文由提供仓维护。
+- 接入前确认开发与审查环境均支持按清单读取，核对项目入口能发现有效目录中的所有底线。纯远程项目只需创建 `.agents/rules/index.md` 并登记来源。
 
 ### 接入与升级
 
-写入前用 `compare-rules.mjs` 预览。每个 `--source` 开始一个来源，新来源附 `--repository`，已有来源沿用项目登记的仓库。用户明确指定提交时传 `--to`。首次只给地址或要求升级到最新版时，省略 `--to`，由脚本查询远程默认分支的当前提交。以下分别演示首次接入、升级和多来源联合预览。
+**首次接入**。只给仓库地址时，先用 `compare-rules.mjs` 取得默认分支的具体提交和全部 active 候选原文。已指定提交时传 `--to`。这一步可以查看不含 `CORE` 的公共目录，尚未产生项目采纳清单。
 
 ```bash
 node skills/rule-steward/scripts/compare-rules.mjs --source shared --repository https://git.example.com/team/rules.git
-node skills/rule-steward/scripts/compare-rules.mjs --source shared --to "$SHARED_OID"
-node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui --to "$UI_OID"
+node skills/rule-steward/scripts/compare-rules.mjs --source shared --repository https://git.example.com/team/rules.git --to "$SHARED_OID" --rules CORE-001,STR-001,MINI-REQ-003
 ```
 
-脚本只填充本机 Git 缓存，在内存中用候选提交替换相应声明，连同本地和其余来源校验整个项目。首次接入展示目标规则。升级只比较登记提交与目标提交，按来源和 ID 列出变化项及前后完整原文。结合正文判断语义和影响，向用户摘要说明来源、提交、增改与退役情况，尤其是级别、触发条件和生效条件变化。
+结合项目结构、技术栈、依赖及实际使用方式、测试配置、`AGENTS.md` 和现有规则，判断哪些要求应作为项目长期约束。按「建议采纳」「建议不采纳」「需要确认」归纳全部候选，列明具体 ID、项目事实与理由。可合并相同理由。某次变更未触发某条规则，不能据此推断项目无需采纳。
+
+对照本地规则时，含义、级别和生效条件一致的优先复用公共规则，需迁移本地 ID 时按[迁移至公共仓](#迁移至公共仓)单独取得授权。部分重叠时保留本地差异，独立约束继续保留。要求有冲突时列出双方完整引用、冲突场景和影响，交用户裁决。
+
+**调整清单**。在已登记来源的固定提交上，用 `get-rules.mjs --source` 查全部候选及 `adopted` 状态，按完整引用读取候选正文。`--source` 只查指定来源，可配合业务仓 `--commit` 使用。用 `compare-rules.mjs --rules` 传入拟采纳的完整裸 ID 清单，逗号分隔。只改清单时沿用当前固定提交，预览新增采纳与取消采纳的规则。
+
+```bash
+node skills/rule-steward/scripts/get-rules.mjs --source shared --catalog
+node skills/rule-steward/scripts/get-rules.mjs --source shared shared:TEST-005
+node skills/rule-steward/scripts/compare-rules.mjs --source shared --rules CORE-001,TEST-005
+```
+
+**移除来源**。取消某来源的最后一条规则时，用 `--remove-source <来源名>` 预览移除整个来源。预览按当前固定提交列出取消采纳的规则，按移除后的项目校验底线。可以与其他来源的调整联合预览，每个来源只指定一次。确认后删除对应来源小节，若已无远程来源，同时移除 `## Sources`。
+
+```bash
+node skills/rule-steward/scripts/compare-rules.mjs --remove-source ui
+node skills/rule-steward/scripts/compare-rules.mjs --remove-source ui --source shared --rules CORE-001,TEST-005
+```
+
+**升级版本**。已有来源沿用登记的仓库和清单。只给 `--source` 时查询默认分支当前提交，用 `--to` 预览指定版本。同时调整清单时一起传 `--to` 和 `--rules`。每个 `--source` 开始一个来源，可联合预览。
+
+```bash
+node skills/rule-steward/scripts/compare-rules.mjs --source shared
+node skills/rule-steward/scripts/compare-rules.mjs --source shared --to "$SHARED_OID" --rules CORE-001,TEST-005
+node skills/rule-steward/scripts/compare-rules.mjs --source shared --to "$SHARED_OID" --source ui --to "$UI_OID"
+```
+
+升级只比较登记提交与目标提交。对已采纳规则，结合前后原文说明级别、触发条件、生效条件、正文等变化及影响。新增且未采纳的规则只列摘要，说明是否建议选入。未采纳规则的普通变更略过，历史异常仍须报告。已采纳 ID 退役时，说明原因与替代项，等待用户决定取消采纳或选用哪些替代规则。替代关系本身不改变清单。
+
+**确认与写入**。预览只填充本机 Git 缓存。确定拟用清单后，按具体 OID 连同本地和其余来源校验整个项目。清单中有未知或已退役 ID，或项目缺少有效底线时，预览失败，先解决诊断中的问题并重新预览。
 
 在业务仓全仓查找受影响的完整引用，结合上下文判断哪些仍作为约束或执行依据。普通示例、历史审查和 `retired.md` 中的历史替代记录保留原样。
 
@@ -54,13 +90,13 @@ node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui -
 | active ID 消失且未登记退役、退役 ID 被复用或退役记录消失 | 列明异常及影响，用户明确接受对应风险后才能继续。 |
 | 仍在使用的引用失效 | 说明使用位置、影响和替代建议，等待用户决定是否同步迁移。 |
 
-自动解析的目标须展示具体提交和影响，等待用户确认。已明确指定来源、维护动作和目标提交时可直接按授权执行，仍须处理上表中的问题。确认只覆盖已展示的提交，复查时用 `--to` 传入该 OID。
+向用户展示具体提交、拟采纳清单或清单变化及影响，经确认后写入。用户已明确指定来源、相关提交和采纳范围时按授权执行，仍须处理上表中的问题。复查接入或升级时用 `--to` 固定已确认的目标提交。移除来源时核对当前提交和取消范围与已确认内容一致。
 
 同时维护多个来源时，统一预览并汇总所有差异和待决事项。任一项未决时整批暂停，除非用户明确要求拆开。确认齐全后统一更新 `Sources` 及获准迁移的引用。用 `get-rules.mjs --catalog` 核对全部来源、实际提交和完整引用，读取受影响的规则正文验证路由。
 
 ### Namespace
 
-- 消费项目合并所有来源后至少有一个 active `CORE`。各来源可独立提供 `CORE`，固定绑定所在规则目录的 `always/constraints.md`。有远程底线时，业务仓可省略本地 `CORE`。
+- `Namespaces` 表使用示例中的列名和顺序，各行连续且以 `|` 开头和结尾。各来源的 `CORE` 固定绑定所在规则目录的 `always/constraints.md`。项目可保留初始化时的空 active `CORE`。没有本地 active `CORE` 时，项目至少采纳一条远程 active `CORE` 规则。
 - Namespace 在所属来源内唯一，由一段或多段组成，段间用 `-` 连接，每段匹配 `^[A-Z][A-Z0-9]*$`，如 `REQ`、`MINI-REQ`、`ENT-TEST`、`MINI-REQ-V2`。工具将完整 namespace 视为一个标识符，不解释各段的业务含义。
 - 状态为 `active` 或 `retired`，触发条件必填。文件使用相对路径，不能含 `..` 路径段、`./` 前缀或反斜杠。
 - active namespace 与实际存在的 active 文件一一对应。除 `CORE` 外，active 文件只能是 `concerns/` 或 `domain/` 目录下的直接子文件，扩展名为 `.md`。`README.md` 只作目录说明，不定义规则 ID。`index.md` 和 `retired.md` 不作为规则文件登记。
@@ -151,7 +187,7 @@ node skills/rule-steward/scripts/compare-rules.mjs --source shared --source ui -
 - 原因：拆分为请求契约和状态归属规则
 ```
 
-按目录版本逐个查询原 ID，只有返回 `DEPRECATED` 才能确认退役完成。部分规则退役时 namespace 保持 `active`。全部 ID 都已迁入 `retired.md` 且逐个验证通过后，可将 namespace 标为 `retired`。退役本地 `CORE` 时项目仍须有其他 active `CORE`。重新激活时延续本仓历史编号。
+按目录版本逐个查询原 ID，只有返回 `DEPRECATED` 才能确认退役完成。部分规则退役时 namespace 保持 `active`。全部 ID 都已迁入 `retired.md` 且逐个验证通过后，可将 namespace 标为 `retired`。退役项目本地 `CORE` 时，项目须已采纳至少一条远程 active `CORE` 规则。重新激活时延续本仓历史编号。
 
 ### 迁移至公共仓
 

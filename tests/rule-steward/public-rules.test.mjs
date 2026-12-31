@@ -151,11 +151,11 @@ test("只有自身规则的提交不能提供远程规则，升级预览也不�
 test("公共索引拒绝 Sources 声明，围栏内的示例不参与登记", async (t) => {
   const { project, remote, readAt, catalog, compare, commit } = await fixture(t);
   const shared = await remote("shared", "公共底线");
-  const table = sources(shared.row).replace("## Sources", "##  Sources ##");
-  await shared.put("index.md", `~~~md\n${table}~~~\n${namespaces(core)}`);
+  const declaration = sources(shared.entry).replace("## Sources", "##  Sources ##");
+  await shared.put("index.md", `~~~md\n${declaration}~~~\n${namespaces(core)}`);
   await put(project, "index.md", sources(shared.at(await commit(shared.root))));
   assert.equal((await catalog()).rules[0].ruleRef, "shared:CORE-001");
-  await shared.put("index.md", table + namespaces(core));
+  await shared.put("index.md", declaration + namespaces(core));
   const oid = await commit(shared.root);
   const invalid = /Sources.*rules\/index\.md/;
   await fails(readAt(shared.root, "--public", "--catalog"), invalid);

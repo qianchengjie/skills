@@ -14,10 +14,11 @@ export const core = "| CORE | active | always/constraints.md | 每次任务必�
 export const namespaces = (...rows) => [
   "## Namespaces", "", "| Namespace | 状态 | 文件 | 触发条件 |", "| --- | --- | --- | --- |", ...rows, "",
 ].join("\n");
-export const sources = (...rows) => [
-  "## Sources", "", "| 来源 | Git 仓库 | Commit |", "| --- | --- | --- |", ...rows, "",
+export const sources = (...blocks) => ["## Sources", ...blocks].join("\n\n") + "\n";
+export const sourceBlock = (name, repo, oid, ids = ["CORE-001"]) => [
+  `### ${name}`, "", `- Git 仓库：${repo}`, `- Commit：${oid}`, "", "#### Rules", "",
+  ...ids.map(id => `- ${id}`),
 ].join("\n");
-export const sourceRow = (name, repo, oid) => `| ${name} | ${repo} | ${oid} |`;
 export const rule = (id, title) => `### ${id} ${title}
 
 - 级别：MUST
@@ -72,8 +73,8 @@ export async function fixture(t) {
     await git(root, "init", "-q", "-b", "main", `--object-format=${format}`);
     const repo = pathToFileURL(root).href;
     const oid = await commit(root);
-    const at = (version) => sourceRow(name, repo, version);
-    return { root, repo, oid, at, row: at(oid), put: putPublic };
+    const at = (version, ids) => sourceBlock(name, repo, version, ids);
+    return { root, repo, oid, at, entry: at(oid), put: putPublic };
   }
   return { project, git, read, readAt, compare, catalog, commit, remote, env };
 }

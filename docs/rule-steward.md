@@ -37,21 +37,29 @@ node "$scripts/get-rules.mjs" --public --catalog
 
 ### 接入公共规则
 
-开发和审查环境都应使用从远程仓根目录 `rules/` 读取规则的版本。预览和日常读取均要求指定提交包含 `rules/index.md`。团队发布规则后，各项目通过更新索引中的提交选择采用时间。同一业务仓版本下，成员在不同时间开发和审查都使用相同的公共规则。
+项目先决定长期采纳哪些公共规则，开发和审查再根据本次变更判断这些规则是否适用。例如两个项目都可以采纳同一条请求规范，只有使用指定测试库的项目需要采纳该库的使用约定。在这个项目中，某次变更没有涉及测试时，审查者仍须判断该约定是否适用。
+
+开发和审查环境都应使用支持采纳清单的版本。每个来源同时固定公共仓的完整提交哈希和逐条选定的 ID。指定提交须包含 `rules/index.md`。团队发布新规则后，各项目可以独立升级，同一业务仓版本下的成员始终使用同一份清单。
 
 只消费远程规则的项目只需维护 `.agents/rules/index.md`。下例的 `Commit` 为示意值，接入时填写公共仓的完整提交哈希。
 
 ```md
 ## Sources
 
-| 来源 | Git 仓库 | Commit |
-| --- | --- | --- |
-| shared | https://git.example.com/team/rules.git | 9a1b2c3d4e5f678901234567890123456789abcd |
+### shared
+
+- Git 仓库：https://git.example.com/team/rules.git
+- Commit：9a1b2c3d4e5f678901234567890123456789abcd
+
+#### Rules
+
+- CORE-001
+- REQ-001
 ```
 
-有本地规则时，在同一文件保留 `## Namespaces` 表。纯本地项目继续使用原格式。每个项目直接声明需要的全部来源。
+每个来源各有一个小节，`Rules` 中至少列出一个该提交中的 active 规则 ID。新增的公共规则只有明确加入清单才会进入项目。业务仓只需保存来源和清单。有本地规则时，在同一文件保留 `## Namespaces` 表。纯本地项目继续使用原格式。
 
-公共目录可以只提供某一类规则，例如 UI 规范。消费项目合并所有来源后至少有一个 active `CORE`。每次任务都要读完各来源的 active `CORE`，其他 namespace 根据触发条件选读。项目可以用本地规则补充公共底线，也可以只维护本地业务规则。适用要求存在无法同时满足的冲突时，列出完整引用、冲突场景和影响，交用户裁决。
+公共目录可以只提供某一类规则，例如 UI 规范。项目没有本地 active `CORE` 时，须采纳至少一条公共 `CORE` 规则。每次任务都要读完本地和已采纳的全部 `CORE`，其他规则根据触发条件选读。适用要求存在无法同时满足的冲突时，列出完整引用、冲突场景和影响，交用户裁决。
 
 ## 让引用和获取保持可靠
 
@@ -59,7 +67,7 @@ node "$scripts/get-rules.mjs" --public --catalog
 
 在消费项目中，裸 ID 如 `REQ-001` 始终定位到本地规则。远程规则使用项目声明的来源名，如 `shared:REQ-001`。两者可以同时生效，分别判断。读取工具为公共规则和公共退役记录中的替代 ID 补上项目声明的来源名。
 
-在业务仓中用 `--catalog` 获取完整目录，保留返回的 `source`。本地默认读取工作区。远程规则按索引中的 `Commit` 读取，`source.remotes` 列出各来源和实际提交。追溯历史时，目录和正文查询都用 `--commit` 传入同一业务仓的完整提交哈希。
+在业务仓中用 `--catalog` 获取完整有效目录，保留返回的 `source`。目录包括本地全部 active 规则和采纳的远程规则。普通查询未采纳的 active ID 会报错，退役 ID 仍可查询历史记录。本地默认读取工作区。远程规则按索引中的 `Commit` 读取，`source.remotes` 列出各来源和实际提交。追溯历史时，目录和正文查询都用 `--commit` 传入同一业务仓的完整提交哈希。
 
 ```bash
 scripts="$HOME/.agents/skills/rule-steward/scripts"
@@ -75,16 +83,29 @@ Git 对象按仓库在用户缓存目录共享，默认位于 `~/.cache/rule-ste
 
 ## 预览和升级公共规则
 
-首次接入只提供仓库地址，或要求升级到最新版时，`compare-rules.mjs` 查询远程默认分支并展示候选提交和规则原文。维护者说明影响，得到确认后写入已展示的哈希。已经指定目标提交时传入 `--to`。脚本只更新本机 Git 缓存，业务仓的声明和引用由维护者在授权范围内修改。
+首次接入只提供仓库地址时，`compare-rules.mjs` 查询远程默认分支并展示候选提交和规则原文。维护者结合项目依赖、实际用法和本地约束，逐条提出采纳建议。确定清单后，用 `--to` 固定展示的提交，`--rules` 传入拟采纳的完整 ID 清单。预览只更新本机 Git 缓存。
 
 ```bash
 scripts="$HOME/.agents/skills/rule-steward/scripts"
 node "$scripts/compare-rules.mjs" --source shared --repository https://git.example.com/team/rules.git
-node "$scripts/compare-rules.mjs" --source shared
-node "$scripts/compare-rules.mjs" --source shared --to "$SHARED_OID"
+node "$scripts/compare-rules.mjs" --source shared --repository https://git.example.com/team/rules.git --to "$SHARED_OID" --rules CORE-001,REQ-001
 ```
 
-预览校验整个候选项目。升级只比较当前提交和目标提交，展示变化规则的前后原文。旧版本无法读取、规则被直接删除、退役 ID 被复用或退役记录消失时，先说明风险并等待明确接受。业务仓仍在使用的引用失效时，先决定如何迁移。多个来源可重复指定 `--source` 联合预览，待决事项解决后统一更新。具体要求见[接入与升级](../skills/rule-steward/references/maintenance.md#接入与升级)。
+已登记的来源可用 `get-rules.mjs --source` 查看固定版本的全部候选、采纳状态和候选正文。下例先查看候选，再分别预览只调整清单、只升级版本以及同时变更两者。
+
+```bash
+node "$scripts/get-rules.mjs" --source shared --catalog
+node "$scripts/get-rules.mjs" --source shared shared:TEST-005
+node "$scripts/compare-rules.mjs" --source shared --rules CORE-001,REQ-001,TEST-005
+node "$scripts/compare-rules.mjs" --source shared --to "$SHARED_OID"
+node "$scripts/compare-rules.mjs" --source shared --to "$SHARED_OID" --rules CORE-001,REQ-001,TEST-005
+```
+
+只升级版本会沿用原清单。预览展示已采纳规则的变更原文和新增候选的摘要。若已采纳的 ID 退役，先决定是否取消采纳、改用哪些替代规则，再校验整个候选项目。只调整清单会沿用当前固定提交。
+
+取消某个来源的最后一条规则时，用 `compare-rules.mjs --remove-source ui` 预览移除整个 `ui` 来源。若它提供了项目唯一的底线，可在同一次预览中为其他来源选入 `CORE` 规则。确认后删除该来源小节。若项目只剩本地规则，一并移除 `## Sources`。
+
+旧版本无法读取、规则被直接删除、退役 ID 被复用或退役记录消失时，先说明风险并等待明确接受。业务仓仍在使用的引用失效时，先决定如何迁移。多个来源可重复指定 `--source` 联合预览，确认具体提交和清单后统一更新。具体要求见[接入与升级](../skills/rule-steward/references/maintenance.md#接入与升级)。
 
 ## 分开验证结构、内容和行为
 

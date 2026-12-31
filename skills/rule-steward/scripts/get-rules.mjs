@@ -16,9 +16,13 @@ const USAGE = [
   "    get-rules.mjs [--root <path>] <RULE-ID>...",
   "  Rule ID (commit):",
   "    get-rules.mjs [--root <path>] --commit <FULL-OID> <RULE-ID>...",
-  "  By default read .agents/rules/ and the rules/ directory of each pinned remote.",
+  "  Maintenance (one registered remote at its pinned commit):",
+  "    get-rules.mjs [--root <path>] [--commit <FULL-OID>] --source <name> --catalog",
+  "    get-rules.mjs [--root <path>] [--commit <FULL-OID>] --source <name> <name>:<RULE-ID>...",
+  "  By default read local rules and explicitly adopted remote rules.",
+  "  --source includes unadopted candidates and marks each catalog entry with adopted.",
   "  Remote rules use <SOURCE>:<RULE-ID> and the Commit in the project index.",
-  "  Add --public to any form to read only this repository's rules/ using bare IDs.",
+  "  Use --public without --source to read only this repository's rules/ using bare IDs.",
   "  With --public in a Git worktree, omit --root or specify the worktree root.",
   "  --commit selects the revision of the repository being queried.",
 ].join("\n");
@@ -33,6 +37,7 @@ function parseArgs(argv) {
   let commit = null;
   let catalog = false;
   let optionalSource = false;
+  let candidateSource = null;
   const ids = [];
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -47,6 +52,12 @@ function parseArgs(argv) {
     if (arg === "--public") {
       if (directory === PUBLIC_RULES) fail("Duplicate option: --public");
       directory = PUBLIC_RULES;
+      continue;
+    }
+    if (arg === "--source") {
+      if (candidateSource !== null) fail("Duplicate option: --source");
+      candidateSource = argv[++i];
+      if (!candidateSource || candidateSource.startsWith("--")) fail("Missing value for --source");
       continue;
     }
     if (arg === "--commit") {
@@ -72,16 +83,19 @@ function parseArgs(argv) {
   }
 
   if (catalog && ids.length > 0) fail("--catalog cannot be combined with rule IDs");
+  if (candidateSource && (directory === PUBLIC_RULES || optionalSource)) {
+    fail("--source cannot be combined with --public or --optional-source");
+  }
   if (optionalSource && !catalog) fail("--optional-source requires --catalog");
   if (optionalSource && commit !== null) fail("--optional-source only supports workspace catalogs");
   if (!catalog && ids.length === 0) fail(USAGE);
 
-  return { root, directory, commit, catalog, optionalSource, ids };
+  return { root, directory, commit, catalog, optionalSource, candidateSource, ids };
 }
 
 async function main(argv) {
   if (argv.length === 1 && argv[0] === "--help") return writeStdout(`${USAGE}\n`);
-  const { root: requestedRoot, directory, commit, catalog, optionalSource, ids } = parseArgs(argv);
+  const { root: requestedRoot, directory, commit, catalog, optionalSource, candidateSource, ids } = parseArgs(argv);
   const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
   if (duplicate) fail(`Duplicate requested rule ID: ${duplicate}`);
 
@@ -90,9 +104,13 @@ async function main(argv) {
     return writeStdout(`${JSON.stringify({ source: { kind: "absent" }, rules: [] }, null, 2)}\n`);
   }
   const local = await readLocal(root, commit, { directory, catalog });
-  const stores = directory === PUBLIC_RULES ? new Map([["", local]]) : await readProject(root, local, { catalog });
-  if (catalog) return writeStdout(`${JSON.stringify(projectCatalog(stores), null, 2)}\n`);
-  const outputs = ids.map((ref) => lookup(stores, ref));
+  if (candidateSource && !local.sources.has(candidateSource)) fail(`Unknown source: ${candidateSource}`);
+  const { stores, errors } = directory === PUBLIC_RULES
+    ? { stores: new Map([["", local]]), errors: [] }
+    : await readProject(root, local, { catalog });
+  if (errors.length) fail(errors.join("\n"));
+  if (catalog) return writeStdout(`${JSON.stringify(projectCatalog(stores, candidateSource), null, 2)}\n`);
+  const outputs = ids.map((ref) => lookup(stores, ref, candidateSource));
   return writeStdout(`${outputs.join("\n\n")}\n`);
 }
 

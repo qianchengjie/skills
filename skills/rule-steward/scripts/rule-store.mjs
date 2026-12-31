@@ -150,18 +150,86 @@ function markdownLines(content, file) {
   return { lines, structure };
 }
 
-function hasRegistrationFields(section, cells) {
-  const [name, value, target] = cells.map(stripTicks);
-  return section === "Sources"
-    ? SOURCE_NAME.test(name) && OID.test(target)
-    : NS_RE.test(name) && NS_STATUSES.has(value);
-}
-
-function table(lines, section, columns, indexPath) {
+function sectionStart(lines, section) {
   const isHeading = (line) => line.trim().match(/^##[ \t]+(\S+)(?:[ \t]+#+)?$/)?.[1] === section;
   const start = lines.findIndex(isHeading);
+  if (start !== -1 && lines.slice(start + 1).some(isHeading)) fail(`Duplicate ## ${section} section`);
+  return start;
+}
+
+export function adoptionSet(name, ids) {
+  if (!ids?.length) fail(`Source ${name} requires a non-empty #### Rules list`);
+  const rules = new Set();
+  for (const id of ids) {
+    if (!ID_RE.test(id)) fail(`Invalid rule ID for source ${name}: ${id}`);
+    if (rules.has(id)) fail(`Duplicate rule ID for source ${name}: ${id}`);
+    rules.add(id);
+  }
+  return rules;
+}
+
+function parseSources(lines, indexPath, directory) {
+  const sources = new Map();
+  const start = sectionStart(lines, "Sources");
+  if (start !== -1 && directory === PUBLIC_RULES) fail(`Sources are not allowed in ${indexPath}`);
+
+  let inSources = false;
+  let outsideField = false;
+  let source;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (/^#{1,2}\s/.test(line)) {
+      inSources = i === start;
+      outsideField = false;
+      continue;
+    }
+    const field = line.match(/^- (Git 仓库|Commit)：(.*)$/);
+    const list = /^####[ \t]+Rules(?:[ \t]+#+)?$/.test(line);
+    if (!inSources) {
+      // A misplaced heading must not silently drop a source from a valid local catalog.
+      if (field) outsideField = true;
+      if (list && outsideField) fail(`Source declaration outside ## Sources at ${indexPath}:${i + 1}`);
+      continue;
+    }
+    const heading = line.match(/^###[ \t]+(\S+)(?:[ \t]+#+)?$/);
+    if (heading) {
+      const name = heading[1];
+      if (sources.has(name)) fail(`Duplicate source: ${name}`);
+      source = { name };
+      sources.set(name, source);
+      continue;
+    }
+    if (!source) fail(`Invalid Sources entry at ${indexPath}:${i + 1}. Expected ### <source>`);
+    if (list) {
+      if (source.rules) fail(`Duplicate #### Rules for source ${source.name}`);
+      source.rules = [];
+      continue;
+    }
+    if (source.rules && !field && line.startsWith("- ")) {
+      source.rules.push(line.slice(2).trim());
+      continue;
+    }
+    if (!field || source.rules) fail(`Invalid Sources entry for ${source.name} at ${indexPath}:${i + 1}`);
+    const key = field[1] === "Commit" ? "commit" : "repository";
+    if (key in source) fail(`Duplicate ${field[1]} for source ${source.name}`);
+    source[key] = field[2].trim();
+  }
+  if (start !== -1 && !sources.size) fail("Empty Sources section");
+  for (const entry of sources.values()) {
+    if (!("repository" in entry)) fail(`Missing Git 仓库 for source ${entry.name}`);
+    if (!("commit" in entry)) fail(`Missing Commit for source ${entry.name}`);
+    validateSource(entry);
+    entry.rules = adoptionSet(entry.name, entry.rules);
+  }
+  return sources;
+}
+
+function namespaceRows(lines, indexPath) {
+  const section = "Namespaces";
+  const columns = ["Namespace", "状态", "文件", "触发条件"];
+  const start = sectionStart(lines, section);
   if (start === -1) return null;
-  if (lines.slice(start + 1).some(isHeading)) fail(`Duplicate ## ${section} table`);
   const tableLines = [];
   let ended = false;
   for (let i = start + 1; i < lines.length; i += 1) {
@@ -172,7 +240,7 @@ function table(lines, section, columns, indexPath) {
       // After a break, prose can contain pipes. Check the registration fields as well.
       const cells = line.split("|");
       const unframedRow = ended
-        ? cells.length === columns.length && hasRegistrationFields(section, cells)
+        ? cells.length === columns.length && NS_RE.test(stripTicks(cells[0])) && NS_STATUSES.has(stripTicks(cells[1]))
         : cells.length >= columns.length;
       if (line.endsWith("|") || unframedRow) {
         fail(`Invalid ${section} row at ${indexPath}:${i + 1}`);
@@ -205,19 +273,8 @@ async function parseIndex(reader) {
   if (!reader.exists(indexPath)) fail(`Missing rules index: ${path.join(reader.root, indexPath)}`);
   const content = await reader.read(indexPath);
   const { structure: lines } = markdownLines(content, indexPath);
-  const sources = new Map();
-  const sourceRows = table(lines, "Sources", ["来源", "Git 仓库", "Commit"], indexPath);
-  if (reader.directory === PUBLIC_RULES && sourceRows) fail(`Sources are not allowed in ${indexPath}`);
-  if (sourceRows?.length === 0) fail("Empty Sources table");
-  for (const row of sourceRows ?? []) {
-    const [name, repository, commit] = row.map(stripTicks);
-    const source = { name, repository, commit };
-    validateSource(source);
-    if (sources.has(name)) fail(`Duplicate source: ${name}`);
-    sources.set(name, source);
-  }
-
-  const rows = table(lines, "Namespaces", ["Namespace", "状态", "文件", "触发条件"], indexPath);
+  const sources = parseSources(lines, indexPath, reader.directory);
+  const rows = namespaceRows(lines, indexPath);
   if (!rows && !sources.size) fail(`Missing ## Namespaces table in ${indexPath}`);
   const namespaces = new Map();
   const activeFiles = new Set();
@@ -448,47 +505,73 @@ export async function readRemote(root, source, { catalog = false } = {}) {
   try {
     const reader = createReader(remoteRoot(root, source), source.commit, PUBLIC_RULES, cacheGit);
     const store = await readStore(reader, catalog);
-    store.source = { ...source, ...store.source };
+    store.source = { name: source.name, repository: source.repository, ...store.source };
+    store.adopted = source.rules;
     return store;
   } catch (error) {
     fail(`Source ${source.name}: ${error.message}`);
   }
 }
 
-// Validate the combined project, including previews where a remote may supply the only CORE.
+// Parse every file before applying the project's selection. Previews also need the complete stores.
 export async function readProject(root, local, { sources = local.sources, catalog = false } = {}) {
   const stores = new Map();
   if (local) stores.set("", local);
   for (const remote of sources.values()) {
     stores.set(remote.name, await readRemote(root, remote, { catalog }));
   }
-  const cores = [...stores.values()].map((store) => store.namespaces.get("CORE"));
-  if (!cores.some(Boolean)) fail("Missing required CORE namespace");
-  if (!cores.some((core) => core?.status === "active")) fail("CORE namespace must be active in at least one source");
-  return stores;
+
+  const errors = [];
+  let hasCore = local?.namespaces.get("CORE")?.status === "active";
+  // Removing existing sources is a configuration change even if only new candidates remain.
+  const discoveryOnly = !local?.sources.size && sources.size > 0 && [...sources.values()].every(source => !source.rules);
+  for (const { name, rules } of sources.values()) {
+    if (!rules) continue;
+    const { active, retired } = stores.get(name);
+    for (const id of rules) {
+      if (!active.has(id)) {
+        const status = retired.has(id) ? "Retired" : "Unknown";
+        errors.push(`${status} rule in adoption list: ${qualify(name, id)}`);
+      } else if (splitRuleId(id) === "CORE") {
+        hasCore = true;
+      }
+    }
+  }
+  if (!hasCore && !discoveryOnly) {
+    errors.push([...stores.values()].some(store => store.namespaces.has("CORE"))
+      ? "CORE namespace must be active locally or supply at least one adopted CORE rule"
+      : "Missing required CORE namespace");
+  }
+  return { stores, errors };
 }
 
-export function projectCatalog(stores) {
+export function projectCatalog(stores, candidateSource) {
   const source = { ...stores.get("").source };
   const rules = [];
   for (const [name, store] of stores) {
     if (name) (source.remotes ??= []).push(store.source);
+    if (candidateSource && name !== candidateSource) continue;
     for (const { id, title, ruleLevel, trigger, appliesTo, sourceFile } of store.active.values()) {
-      const ruleRef = qualify(name, id);
-      rules.push({ ruleRef, title, ruleLevel, trigger, appliesTo, sourceFile });
+      const adopted = !name || store.adopted.has(id);
+      if (!adopted && !candidateSource) continue;
+      const entry = { ruleRef: qualify(name, id), title, ruleLevel, trigger, appliesTo, sourceFile };
+      if (candidateSource) entry.adopted = adopted;
+      rules.push(entry);
     }
   }
   rules.sort((left, right) => compare(left.ruleRef, right.ruleRef));
   return { source, rules };
 }
 
-export function lookup(stores, ref) {
+export function lookup(stores, ref, candidateSource) {
   const { name, id } = parseRef(ref);
+  if (candidateSource && name !== candidateSource) fail(`Expected a reference from ${candidateSource}: ${ref}`);
   if (!stores.has(name)) fail(`Unknown source: ${name}`);
-  const { namespaces, active, retired } = stores.get(name);
+  const { namespaces, active, retired, adopted } = stores.get(name);
   const namespace = splitRuleId(id);
   if (!namespaces.has(namespace)) fail(`Namespace is not registered for rule ID: ${ref}`);
   if (active.has(id)) {
+    if (name && !candidateSource && !adopted.has(id)) fail(`Rule not adopted: ${ref}`);
     const { markdown } = active.get(id);
     return name ? markdown.replace(/^(###\s+)\S+/, `$1${ref}`) : markdown;
   }
